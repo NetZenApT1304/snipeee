@@ -58,7 +58,7 @@ function Casual.new(ctx)
 		end
 		local modal = Components.Modal(ctx.Layers.Overlay, {
 			Title = "BUY IN  •  " .. string.upper(stake.Name),
-			Size = Vector2.new(620, 440),
+			Size = Vector2.new(620, 480),
 			Accent = stake.Color,
 		})
 		local body = modal.Body
@@ -115,9 +115,16 @@ function Casual.new(ctx)
 		})
 		local _s = slider
 		update(default)
+		-- range labels under the slider ends
+		for _, side in { { "MIN  " .. Format.Commas(stake.MinBuyIn), 0, Enum.TextXAlignment.Left }, { "MAX  " .. Format.Commas(maxAffordable), 1, Enum.TextXAlignment.Right } } do
+			Util.Label({
+				Text = side[1], Size = UDim2.new(0.5, -10, 0, 18), Position = UDim2.new(side[2], side[2] == 0 and 10 or -10, 0, 186),
+				AnchorPoint = Vector2.new(side[2], 0), TextXAlignment = side[3], TextSize = 13, Font = Fonts.Bold, TextColor3 = Colors.TextMuted, ZIndex = 210, Parent = body,
+			})
+		end
 		local presets = New("Frame", {
 			Size = UDim2.new(1, 0, 0, 44),
-			Position = UDim2.fromOffset(0, 196),
+			Position = UDim2.fromOffset(0, 216),
 			BackgroundTransparency = 1,
 			ZIndex = 210,
 			Parent = body,
@@ -138,6 +145,11 @@ function Casual.new(ctx)
 				end,
 			})
 		end
+		Util.Label({
+			Text = "Tip: 50-100 big blinds gives you room to play. You can top up at the table.",
+			Size = UDim2.new(1, 0, 0, 20), Position = UDim2.fromOffset(0, 272), TextXAlignment = Enum.TextXAlignment.Center,
+			TextSize = 13, Font = Fonts.Medium, TextColor3 = Colors.TextDim, ZIndex = 210, Parent = body,
+		})
 		Components.Button({
 			Text = "SIT DOWN",
 			Icon = "♠",
@@ -156,8 +168,8 @@ function Casual.new(ctx)
 
 	-- Stake rows -------------------------------------------------------------------
 	local list = New("ScrollingFrame", {
-		Size = UDim2.fromOffset(1520, 650),
-		Position = UDim2.fromOffset(40, 196),
+		Size = UDim2.fromOffset(1520, 660),
+		Position = UDim2.fromOffset(40, 192),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ScrollBarThickness = 6,
@@ -166,133 +178,199 @@ function Casual.new(ctx)
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		Parent = frame,
 	})
-	Util.List(Enum.FillDirection.Vertical, 14, list)
-	New("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingRight = UDim.new(0, 14), PaddingLeft = UDim.new(0, 4), Parent = list })
+	Util.List(Enum.FillDirection.Vertical, 12, list)
+	New("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingRight = UDim.new(0, 14), PaddingLeft = UDim.new(0, 4), PaddingBottom = UDim.new(0, 8), Parent = list })
 
+	-- The stake Quick Play would choose: highest unlocked stake you can buy into twice.
+	local function pickStake()
+		local data = State.Data
+		if not data then
+			return nil
+		end
+		local pick
+		for _, stake in Config.CasualStakes do
+			if data.Level >= stake.UnlockLevel and data.Chips >= stake.MinBuyIn * 2 then
+				pick = stake
+			end
+		end
+		if not pick then
+			local first = Config.CasualStakes[1]
+			if data.Chips >= first.MinBuyIn then
+				pick = first
+			end
+		end
+		return pick
+	end
+
+	local ROW_H = 118
 	local rows = {}
 	for i, stake in Config.CasualStakes do
 		local row = New("Frame", {
 			Name = stake.Id,
-			Size = UDim2.new(1, -10, 0, 112),
-			BackgroundColor3 = Colors.Panel,
+			Size = UDim2.new(1, -10, 0, ROW_H),
+			BackgroundColor3 = Color3.new(1, 1, 1),
 			LayoutOrder = i,
 			ClipsDescendants = true,
 			Parent = list,
 		})
 		Util.Corner(18, row)
-		Util.Gradient({ Util.Shade(stake.Color, -0.55), Colors.Panel, Colors.Panel }, 0, row)
-		local stroke = Util.Stroke(Util.Shade(stake.Color, -0.3), 1.5, 0.4, row)
-		local accent = New("Frame", {
-			Size = UDim2.new(0, 8, 1, 0),
-			BackgroundColor3 = stake.Color,
-			BorderSizePixel = 0,
-			Parent = row,
+		Util.Gradient({ Util.Shade(stake.Color, -0.62), Color3.fromRGB(22, 25, 40), Color3.fromRGB(18, 20, 32) }, 0, row)
+		local stroke = Util.Stroke(Util.Shade(stake.Color, -0.25), 1.5, 0.45, row)
+		New("Frame", { Size = UDim2.new(0, 6, 1, 0), BackgroundColor3 = stake.Color, BorderSizePixel = 0, ZIndex = 2, Parent = row })
+		-- big faint suit watermark on the right
+		Util.Label({
+			Text = stake.Icon, Size = UDim2.fromOffset(260, 260), Position = UDim2.new(1, -250, 0.5, 10), AnchorPoint = Vector2.new(0.5, 0.5),
+			TextXAlignment = Enum.TextXAlignment.Center, TextSize = 240, Font = Fonts.Black, TextColor3 = stake.Color,
+			TextTransparency = 0.9, Rotation = -14, ZIndex = 1, Parent = row,
 		})
-		local _a = accent
+
 		local iconBg = New("Frame", {
-			Size = UDim2.fromOffset(80, 80),
-			Position = UDim2.new(0, 28, 0.5, 0),
-			AnchorPoint = Vector2.new(0, 0.5),
-			BackgroundColor3 = stake.Color,
-			Parent = row,
+			Size = UDim2.fromOffset(82, 82), Position = UDim2.new(0, 26, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5),
+			BackgroundColor3 = stake.Color, ZIndex = 2, Parent = row,
 		})
 		Util.Corner(20, iconBg)
 		Util.Gradient({ Util.Shade(stake.Color, 0.3), Util.Shade(stake.Color, -0.35) }, 90, iconBg)
-		Util.Stroke(Color3.new(1, 1, 1), 2, 0.6, iconBg)
+		Util.Stroke(Color3.new(1, 1, 1), 2, 0.55, iconBg)
+		Util.Label({ Text = stake.Icon, Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 46, Font = Fonts.Black, ZIndex = 3, Parent = iconBg })
+
+		-- name + tags
+		local titleRow = New("Frame", { Size = UDim2.fromOffset(560, 34), Position = UDim2.fromOffset(128, 18), BackgroundTransparency = 1, ZIndex = 2, Parent = row })
+		Util.List(Enum.FillDirection.Horizontal, 10, titleRow, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
+		Util.Label({ Text = string.upper(stake.Name), Size = UDim2.fromOffset(0, 34), AutomaticSize = Enum.AutomaticSize.X, TextSize = 27, Font = Fonts.Black, LayoutOrder = 1, ZIndex = 3, Parent = titleRow })
+		local recTag = Util.Label({
+			Text = "★ RECOMMENDED", Size = UDim2.fromOffset(0, 22), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 0,
+			BackgroundColor3 = Colors.Gold, TextColor3 = Color3.fromRGB(45, 28, 0), TextXAlignment = Enum.TextXAlignment.Center,
+			TextSize = 11, Font = Fonts.Black, LayoutOrder = 2, Visible = false, ZIndex = 3, Parent = titleRow,
+		})
+		Util.Round(recTag)
+		New("UIPadding", { PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 9), Parent = recTag })
 		Util.Label({
-			Text = stake.Icon,
-			Size = UDim2.fromScale(1, 1),
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextSize = 46,
-			Font = Fonts.Black,
-			Parent = iconBg,
+			Text = stake.Description, Size = UDim2.fromOffset(480, 22), Position = UDim2.fromOffset(128, 54),
+			TextSize = 16, Font = Fonts.Medium, TextColor3 = Colors.TextDim, ZIndex = 2, Parent = row,
 		})
-		Util.Label({
-			Text = string.upper(stake.Name),
-			Size = UDim2.fromOffset(460, 34),
-			Position = UDim2.fromOffset(130, 20),
-			TextSize = 28,
-			Font = Fonts.Black,
-			Parent = row,
+		local status = Util.Label({
+			Text = "", Size = UDim2.fromOffset(480, 20), Position = UDim2.fromOffset(128, 80),
+			TextSize = 14, Font = Fonts.Bold, TextColor3 = Colors.TextMuted, RichText = true, ZIndex = 2, Parent = row,
 		})
-		Util.Label({
-			Text = stake.Description,
-			Size = UDim2.fromOffset(460, 22),
-			Position = UDim2.fromOffset(130, 56),
-			TextSize = 16,
-			Font = Fonts.Medium,
-			TextColor3 = Colors.TextDim,
-			Parent = row,
-		})
-		local players = Util.Label({
-			Text = "● 0 playing",
-			Size = UDim2.fromOffset(300, 20),
-			Position = UDim2.fromOffset(130, 80),
-			TextSize = 14,
-			Font = Fonts.Bold,
-			TextColor3 = Colors.Green,
-			Parent = row,
-		})
-		local function stat(x, title, value)
-			Util.Label({
-				Text = title,
-				Size = UDim2.fromOffset(200, 18),
-				Position = UDim2.fromOffset(x, 28),
-				TextSize = 13,
-				Font = Fonts.Bold,
-				TextColor3 = Colors.TextMuted,
-				Parent = row,
+
+		-- stat boxes
+		local function statBox(x, w, title)
+			local box = New("Frame", {
+				Size = UDim2.fromOffset(w, 76), Position = UDim2.new(0, x, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5),
+				BackgroundColor3 = Color3.fromRGB(8, 10, 18), BackgroundTransparency = 0.35, ZIndex = 2, Parent = row,
 			})
-			Util.Label({
-				Text = value,
-				Size = UDim2.fromOffset(200, 32),
-				Position = UDim2.fromOffset(x, 48),
-				TextSize = 26,
-				Font = Fonts.Black,
-				Parent = row,
-			})
+			Util.Corner(12, box)
+			Util.Stroke(Colors.Stroke, 1, 0.6, box)
+			Util.Label({ Text = title, Size = UDim2.new(1, -28, 0, 16), Position = UDim2.fromOffset(14, 12), TextSize = 12, Font = Fonts.Black, TextColor3 = Colors.TextMuted, ZIndex = 3, Parent = box })
+			local value = Util.Label({ Text = "", Size = UDim2.new(1, -28, 0, 32), Position = UDim2.fromOffset(14, 32), TextSize = 23, Font = Fonts.Black, ZIndex = 3, Parent = box })
+			return box, value
 		end
-		stat(640, "BLINDS", Format.Short(stake.SmallBlind) .. " / " .. Format.Short(stake.BigBlind))
-		stat(860, "BUY-IN", Format.Short(stake.MinBuyIn) .. " – " .. Format.Short(stake.MaxBuyIn))
+		local _, blinds = statBox(636, 184, "BLINDS")
+		blinds.Text = Format.Short(stake.SmallBlind) .. " / " .. Format.Short(stake.BigBlind)
+		local _, buyin = statBox(832, 232, "BUY-IN")
+		buyin.Text = Config.CurrencyIcon .. " " .. Format.Short(stake.MinBuyIn) .. " – " .. Format.Short(stake.MaxBuyIn)
+		buyin.TextColor3 = Colors.GoldLight
+		local seatsBox, seatsValue = statBox(1076, 172, "NEXT TABLE")
+		seatsValue.Visible = false
+		local dots = New("Frame", { Size = UDim2.new(1, -28, 0, 22), Position = UDim2.fromOffset(14, 38), BackgroundTransparency = 1, ZIndex = 3, Parent = seatsBox })
+		Util.List(Enum.FillDirection.Horizontal, 6, dots, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
+		local dotViews = {}
+		for d = 1, Config.MaxSeats do
+			local dot = New("Frame", { Size = UDim2.fromOffset(16, 16), BackgroundColor3 = Color3.fromRGB(40, 46, 70), LayoutOrder = d, ZIndex = 4, Parent = dots })
+			Util.Round(dot)
+			dotViews[d] = dot
+		end
+		local seatsText = Util.Label({ Text = "", Size = UDim2.fromOffset(60, 22), LayoutOrder = 99, TextSize = 13, Font = Fonts.Bold, TextColor3 = Colors.TextDim, ZIndex = 4, Parent = dots })
+
 		local joinBtn = Components.Button({
 			Text = "JOIN",
 			Icon = "▶",
-			Size = UDim2.fromOffset(220, 62),
-			Position = UDim2.new(1, -30, 0.5, -3),
+			Size = UDim2.fromOffset(210, 64),
+			Position = UDim2.new(1, -28, 0.5, -3),
 			AnchorPoint = Vector2.new(1, 0.5),
 			Color = stake.Color,
 			TextSize = 24,
+			ZIndex = 4,
 			Parent = row,
 			OnClick = function()
 				openBuyIn(stake)
 			end,
 		})
-		local lock = New("Frame", {
-			Name = "Lock",
-			Size = UDim2.fromScale(1, 1),
-			BackgroundColor3 = Color3.new(0, 0, 0),
-			BackgroundTransparency = 0.35,
-			Visible = false,
-			ZIndex = 10,
-			Parent = row,
+
+		-- locked state: dim the row and swap the join button for a level requirement
+		local veil = New("Frame", {
+			Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(4, 5, 10), BackgroundTransparency = 0.4, Visible = false, ZIndex = 10, Parent = row,
 		})
+		local lockPill = New("Frame", {
+			Size = UDim2.fromOffset(210, 64), Position = UDim2.new(1, -28, 0.5, 0), AnchorPoint = Vector2.new(1, 0.5),
+			BackgroundColor3 = Color3.fromRGB(14, 16, 26), Visible = false, ZIndex = 11, Parent = row,
+		})
+		Util.Corner(12, lockPill)
+		Util.Stroke(stake.Color, 1.5, 0.4, lockPill)
 		Util.Label({
-			Text = "🔒  UNLOCKS AT LEVEL " .. stake.UnlockLevel,
-			Size = UDim2.fromScale(1, 1),
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextSize = 26,
-			Font = Fonts.Black,
-			TextColor3 = Colors.TextDim,
-			ZIndex = 11,
-			Parent = lock,
+			Text = "🔒 LEVEL " .. stake.UnlockLevel, Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, 8),
+			TextXAlignment = Enum.TextXAlignment.Center, TextSize = 20, Font = Fonts.Black, ZIndex = 12, Parent = lockPill,
 		})
+		local lockSub = Util.Label({
+			Text = "", Size = UDim2.new(1, 0, 0, 18), Position = UDim2.fromOffset(0, 38),
+			TextXAlignment = Enum.TextXAlignment.Center, TextSize = 12, Font = Fonts.Bold, TextColor3 = Colors.TextMuted, ZIndex = 12, Parent = lockPill,
+		})
+
 		row.MouseEnter:Connect(function()
 			Tween(stroke, 0.15, { Transparency = 0, Color = stake.Color })
 		end)
 		row.MouseLeave:Connect(function()
-			Tween(stroke, 0.15, { Transparency = 0.4, Color = Util.Shade(stake.Color, -0.3) })
+			Tween(stroke, 0.15, { Transparency = 0.45, Color = Util.Shade(stake.Color, -0.25) })
 		end)
-		rows[stake.Id] = { Row = row, Players = players, Lock = lock, Join = joinBtn, Stake = stake }
+		rows[stake.Id] = {
+			Row = row, Status = status, Veil = veil, LockPill = lockPill, LockSub = lockSub, Join = joinBtn, Stake = stake,
+			Rec = recTag, Dots = dotViews, SeatsText = seatsText, Info = nil,
+		}
+	end
+
+	-- Paints a row from the player's data and the last lobby info.
+	local function paintRow(r)
+		local data = State.Data
+		local stake = r.Stake
+		local locked = data ~= nil and data.Level < stake.UnlockLevel
+		local broke = data ~= nil and data.Chips < stake.MinBuyIn
+		r.Veil.Visible = locked
+		r.LockPill.Visible = locked
+		r.Join.SetVisible(not locked)
+		r.Join.SetEnabled(not broke)
+		if locked then
+			r.LockSub.Text = string.format("You're level %d", data.Level)
+		end
+		local info = r.Info
+		local players = info and info.Players or 0
+		local tables = info and #info.Tables or 0
+		if broke and not locked then
+			r.Status.Text = string.format('<font color="#FF7A7A">Need %s %s more to buy in</font>', Config.CurrencyIcon, Format.Commas(stake.MinBuyIn - data.Chips))
+		elseif players > 0 then
+			r.Status.Text = string.format('<font color="#3AC876">●</font> %d playing  •  %d table%s', players, tables, tables == 1 and "" or "s")
+		else
+			r.Status.Text = "● Quiet right now - bots are ready to play"
+		end
+		-- seats at the table you'd most likely join (fullest one with room)
+		local best
+		for _, t in info and info.Tables or {} do
+			if t.Seated < t.Max and (not best or t.Seated > best.Seated) then
+				best = t
+			end
+		end
+		local seated = best and best.Seated or 0
+		for d, dot in r.Dots do
+			dot.BackgroundColor3 = d <= seated and stake.Color or Color3.fromRGB(40, 46, 70)
+		end
+		r.SeatsText.Text = best and string.format("%d/%d", seated, best.Max) or "new"
+	end
+
+	local function paintAll()
+		local pick = pickStake()
+		for _, r in rows do
+			r.Rec.Visible = pick ~= nil and pick.Id == r.Stake.Id
+			paintRow(r)
+		end
 	end
 
 	-- Quick play ------------------------------------------------------------------------
@@ -311,34 +389,18 @@ function Casual.new(ctx)
 			if not data then
 				return
 			end
-			-- Highest unlocked stake where the player can comfortably buy in.
-			local pick
-			for _, stake in Config.CasualStakes do
-				if data.Level >= stake.UnlockLevel and data.Chips >= stake.MinBuyIn * 2 then
-					pick = stake
-				end
-			end
-			if not pick then
-				local first = Config.CasualStakes[1]
-				if data.Chips >= first.MinBuyIn then
-					pick = first
-				end
-			end
+			local pick = pickStake()
 			if not pick then
 				ctx.Toast.Show("You're out of chips! Claim free chips on the home screen.", "warning")
 				return
 			end
 			Sound.Play("Click")
-			join(pick, math.min(pick.MaxBuyIn, math.floor(data.Chips * 0.4 / pick.BigBlind) * pick.BigBlind))
+			join(pick, math.clamp(math.floor(data.Chips * 0.4 / pick.BigBlind) * pick.BigBlind, pick.MinBuyIn, pick.MaxBuyIn))
 		end,
 	})
 
 	local function refresh()
-		local data = State.Data
-		for _, r in rows do
-			local locked = data and data.Level < r.Stake.UnlockLevel
-			r.Lock.Visible = locked == true
-		end
+		paintAll()
 		task.spawn(function()
 			local lobby = State.Invoke("GetLobby")
 			if not lobby or not lobby.Casual then
@@ -347,9 +409,10 @@ function Casual.new(ctx)
 			for id, info in lobby.Casual do
 				local r = rows[id]
 				if r then
-					r.Players.Text = string.format("● %d playing  •  %d table%s open", info.Players, #info.Tables, #info.Tables == 1 and "" or "s")
+					r.Info = info
 				end
 			end
+			paintAll()
 		end)
 	end
 
@@ -359,8 +422,8 @@ function Casual.new(ctx)
 		refresh()
 		for i, stake in Config.CasualStakes do
 			local row = rows[stake.Id].Row
-			row.Size = UDim2.new(0.8, -10, 0, 112)
-			Tween(row, 0.45, { Size = UDim2.new(1, -10, 0, 112) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out, i * 0.05)
+			row.Size = UDim2.new(0.8, -10, 0, ROW_H)
+			Tween(row, 0.45, { Size = UDim2.new(1, -10, 0, ROW_H) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out, i * 0.05)
 		end
 		task.spawn(function()
 			while alive do
@@ -376,9 +439,7 @@ function Casual.new(ctx)
 	end
 	State.DataChanged:Connect(function()
 		if alive then
-			for _, r in rows do
-				r.Lock.Visible = State.Data.Level < r.Stake.UnlockLevel
-			end
+			paintAll()
 		end
 	end)
 	return screen
