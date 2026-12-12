@@ -298,7 +298,6 @@ function Shop.new(ctx)
 			Util.Round(tag)
 		end
 		card.MouseEnter:Connect(function()
-			Sound.Play("Hover")
 			Tween(scale, 0.15, { Scale = 1.04 }, Enum.EasingStyle.Back)
 			Tween(stroke, 0.15, { Transparency = 0 })
 			Tween(pv, 0.25, { Position = UDim2.fromOffset(10, 6) }, Enum.EasingStyle.Back)

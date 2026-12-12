@@ -12,7 +12,6 @@ Sound.Enabled = true
 
 local IDS = {
 	Click = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.25, Pitch = 1.6 },
-	Hover = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.06, Pitch = 2.4 },
 	Deal = { Id = "rbxasset://sounds/swoosh.wav", Volume = 0.35, Pitch = 1.5 },
 	Flip = { Id = "rbxasset://sounds/swoosh.wav", Volume = 0.3, Pitch = 1.9 },
 	Chip = { Id = "rbxasset://sounds/clickfast.wav", Volume = 0.5, Pitch = 1.3 },

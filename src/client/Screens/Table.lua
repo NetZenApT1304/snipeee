@@ -634,6 +634,24 @@ function TableScreen.new(ctx)
 			buildEmotes()
 		end
 	end)
+	-- close the picker when clicking / tapping anywhere outside it
+	local function inside(gui: GuiObject, p: Vector2)
+		local a, s = gui.AbsolutePosition, gui.AbsoluteSize
+		return p.X >= a.X and p.X <= a.X + s.X and p.Y >= a.Y and p.Y <= a.Y + s.Y
+	end
+	UserInputService.InputBegan:Connect(function(input)
+		if not emotePicker.Visible then
+			return
+		end
+		local t = input.UserInputType
+		if t ~= Enum.UserInputType.MouseButton1 and t ~= Enum.UserInputType.Touch then
+			return
+		end
+		local p = Vector2.new(input.Position.X, input.Position.Y)
+		if not inside(emotePicker, p) and not inside(emoteBtn, p) then
+			emotePicker.Visible = false
+		end
+	end)
 
 	-- =============================================================== Action bar
 	local bar = Components.Panel({ Size = UDim2.fromOffset(600, 150), Position = UDim2.fromOffset(990, 744), Color = Color3.fromRGB(12, 14, 22), Transparency = 0.1, ZIndex = 62, Parent = hudLayer })

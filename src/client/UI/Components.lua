@@ -113,7 +113,6 @@ function Components.Button(opts)
 			return
 		end
 		hovering = true
-		Sound.Play("Hover")
 		Tween(scale, 0.15, { Scale = 1.04 }, Enum.EasingStyle.Back)
 		Tween(gloss, 0.15, { BackgroundTransparency = 0.8 })
 	end)
@@ -197,7 +196,6 @@ function Components.IconButton(opts)
 	local scale = New("UIScale", { Parent = btn })
 	local base = btn.BackgroundColor3
 	btn.MouseEnter:Connect(function()
-		Sound.Play("Hover")
 		Tween(scale, 0.12, { Scale = 1.08 }, Enum.EasingStyle.Back)
 		Tween(btn, 0.12, { BackgroundColor3 = Util.Shade(base, 0.12) })
 	end)

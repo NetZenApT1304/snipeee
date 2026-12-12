@@ -5982,7 +5982,6 @@ local function modeCard(parent, opts)
 		Tween(stroke, 0.2, { Transparency = 0 })
 		shine.Position = UDim2.new(-0.4, 0, -0.5, 0)
 		Tween(shine, 0.7, { Position = UDim2.new(1.3, 0, -0.5, 0) }, Enum.EasingStyle.Sine)
-		Sound.Play("Hover")
 	end)
 	card.MouseLeave:Connect(function()
 		Tween(scale, 0.2, { Scale = 1 })
@@ -6063,7 +6062,6 @@ local function tile(parent, opts)
 	})
 	Util.Round(badge)
 	t.MouseEnter:Connect(function()
-		Sound.Play("Hover")
 		Tween(scale, 0.15, { Scale = 1.05 }, Enum.EasingStyle.Back)
 		Tween(stroke, 0.15, { Color = opts.Color, Transparency = 0 })
 		Tween(iconBg, 0.3, { Rotation = 8 }, Enum.EasingStyle.Back)
@@ -7523,7 +7521,6 @@ function Shop.new(ctx)
 			Util.Round(tag)
 		end
 		card.MouseEnter:Connect(function()
-			Sound.Play("Hover")
 			Tween(scale, 0.15, { Scale = 1.04 }, Enum.EasingStyle.Back)
 			Tween(stroke, 0.15, { Transparency = 0 })
 			Tween(pv, 0.25, { Position = UDim2.fromOffset(10, 6) }, Enum.EasingStyle.Back)
@@ -8367,6 +8364,24 @@ function TableScreen.new(ctx)
 		emotePicker.Visible = not emotePicker.Visible
 		if emotePicker.Visible then
 			buildEmotes()
+		end
+	end)
+	-- close the picker when clicking / tapping anywhere outside it
+	local function inside(gui: GuiObject, p: Vector2)
+		local a, s = gui.AbsolutePosition, gui.AbsoluteSize
+		return p.X >= a.X and p.X <= a.X + s.X and p.Y >= a.Y and p.Y <= a.Y + s.Y
+	end
+	UserInputService.InputBegan:Connect(function(input)
+		if not emotePicker.Visible then
+			return
+		end
+		local t = input.UserInputType
+		if t ~= Enum.UserInputType.MouseButton1 and t ~= Enum.UserInputType.Touch then
+			return
+		end
+		local p = Vector2.new(input.Position.X, input.Position.Y)
+		if not inside(emotePicker, p) and not inside(emoteBtn, p) then
+			emotePicker.Visible = false
 		end
 	end)
 
@@ -10237,7 +10252,6 @@ function Components.Button(opts)
 			return
 		end
 		hovering = true
-		Sound.Play("Hover")
 		Tween(scale, 0.15, { Scale = 1.04 }, Enum.EasingStyle.Back)
 		Tween(gloss, 0.15, { BackgroundTransparency = 0.8 })
 	end)
@@ -10321,7 +10335,6 @@ function Components.IconButton(opts)
 	local scale = New("UIScale", { Parent = btn })
 	local base = btn.BackgroundColor3
 	btn.MouseEnter:Connect(function()
-		Sound.Play("Hover")
 		Tween(scale, 0.12, { Scale = 1.08 }, Enum.EasingStyle.Back)
 		Tween(btn, 0.12, { BackgroundColor3 = Util.Shade(base, 0.12) })
 	end)
@@ -10978,7 +10991,6 @@ Sound.Enabled = true
 
 local IDS = {
 	Click = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.25, Pitch = 1.6 },
-	Hover = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.06, Pitch = 2.4 },
 	Deal = { Id = "rbxasset://sounds/swoosh.wav", Volume = 0.35, Pitch = 1.5 },
 	Flip = { Id = "rbxasset://sounds/swoosh.wav", Volume = 0.3, Pitch = 1.9 },
 	Chip = { Id = "rbxasset://sounds/clickfast.wav", Volume = 0.5, Pitch = 1.3 },
