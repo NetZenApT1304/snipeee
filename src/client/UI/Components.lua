@@ -230,6 +230,7 @@ function Components.Panel(props)
 		ZIndex = props.ZIndex or 1,
 		LayoutOrder = props.LayoutOrder or 0,
 		ClipsDescendants = props.Clip or false,
+		Visible = props.Visible ~= false,
 		Parent = props.Parent,
 	})
 	Util.Corner(props.Corner or 16, frame)
