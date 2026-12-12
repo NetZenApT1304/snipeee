@@ -33,7 +33,12 @@ function Util.New(className: string, props: { [string]: any }?, children: { Inst
 	return inst
 end
 
+-- Global speed multiplier for tweens (the "Faster animations" setting lowers it).
+Util.TimeScale = 1
+
 function Util.Tween(inst: Instance, time: number, props, style: Enum.EasingStyle?, dir: Enum.EasingDirection?, delay: number?)
+	time *= Util.TimeScale
+	delay = delay and delay * Util.TimeScale
 	local info = TweenInfo.new(time, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out, 0, false, delay or 0)
 	local tween = TweenService:Create(inst, info, props)
 	tween:Play()

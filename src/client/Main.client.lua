@@ -212,6 +212,7 @@ State.DataChanged:Connect(function(data)
 	end
 	Sound.Enabled = data.Settings.Sound ~= false
 	CardView.FourColor = data.Settings.FourColor == true
+	Util.TimeScale = data.Settings.FastAnimations == true and 0.6 or 1
 	if first then
 		first = false
 		loading.Hide()

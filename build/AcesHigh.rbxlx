@@ -4755,6 +4755,7 @@ State.DataChanged:Connect(function(data)
 	end
 	Sound.Enabled = data.Settings.Sound ~= false
 	CardView.FourColor = data.Settings.FourColor == true
+	Util.TimeScale = data.Settings.FastAnimations == true and 0.6 or 1
 	if first then
 		first = false
 		loading.Hide()
@@ -6874,6 +6875,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Format = require(Shared.Format)
 local Ranks = require(Shared.Ranks)
+local Cards = require(Shared.Cards)
 
 local UI = script.Parent.Parent.UI
 local Theme = require(UI.Theme)
@@ -6881,6 +6883,7 @@ local Util = require(UI.Util)
 local Components = require(UI.Components)
 local Effects = require(UI.Effects)
 local Sound = require(UI.Sound)
+local CardView = require(UI.CardView)
 
 local Competitive = require(script.Parent.Competitive)
 
@@ -6951,35 +6954,122 @@ function Modals.Daily(ctx)
 end
 
 -- =================================================================== Settings
+local SETTING_GROUPS = {
+	{
+		Title = "AUDIO",
+		Rows = {
+			{ Key = "Sound", Icon = "🔊", Color = Colors.Cyan, Title = "Sound effects", Desc = "Chips, cards, dealer and button sounds." },
+		},
+	},
+	{
+		Title = "TABLE",
+		Rows = {
+			{ Key = "FourColor", Icon = "♦", Color = Colors.Blue, Title = "Four-colour deck", Desc = "Each suit gets its own colour so ♦ and ♣ stand out.", Preview = true },
+			{ Key = "HandHelper", Icon = "💡", Color = Colors.Gold, Title = "Hand strength helper", Desc = "Shows the hand you're holding while you play." },
+			{ Key = "ConfirmAllIn", Icon = "⚠", Color = Colors.Red, Title = "Confirm all-in", Desc = "Click twice before shoving your whole stack." },
+		},
+	},
+	{
+		Title = "INTERFACE",
+		Rows = {
+			{ Key = "FastAnimations", Icon = "⚡", Color = Colors.Purple, Title = "Faster animations", Desc = "Speeds up menu and table transitions.", Default = false },
+		},
+	},
+}
+
 function Modals.Settings(ctx)
 	local State = ctx.State
-	local modal = Components.Modal(ctx.Layers.Overlay, { Title = "⚙ SETTINGS", Size = Vector2.new(600, 500), Accent = Colors.Blue })
-	local list = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 210, Parent = modal.Body })
-	Util.List(Enum.FillDirection.Vertical, 10, list)
-	local rows = {
-		{ "Sound", "Sound effects", "Chips, cards and UI sounds." },
-		{ "FourColor", "Four-colour deck", "Gives each suit its own colour (♦ blue, ♣ green)." },
-		{ "HandHelper", "Hand strength helper", "Shows what you're holding at the table." },
-		{ "ConfirmAllIn", "Confirm all-in", "Click twice before shoving your whole stack." },
-	}
-	for i, r in rows do
-		local row = Components.Panel({ Size = UDim2.new(1, 0, 0, 80), Color = Colors.Panel2, LayoutOrder = i, ZIndex = 211, Parent = list })
-		Util.Label({ Text = r[2], Size = UDim2.new(1, -110, 0, 26), Position = UDim2.fromOffset(18, 14), TextSize = 19, Font = Fonts.Black, ZIndex = 212, Parent = row })
-		Util.Label({ Text = r[3], Size = UDim2.new(1, -110, 0, 20), Position = UDim2.fromOffset(18, 42), TextSize = 14, Font = Fonts.Medium, TextColor3 = Colors.TextDim, ZIndex = 212, Parent = row })
-		Components.Toggle({
-			Value = State.Setting(r[1]) ~= false,
-			Position = UDim2.new(1, -18, 0.5, 0),
-			AnchorPoint = Vector2.new(1, 0.5),
-			ZIndex = 212,
-			Parent = row,
-			OnChanged = function(v)
-				State.SetSetting(r[1], v)
-				if r[1] == "Sound" then
-					Sound.Enabled = v
+	local modal = Components.Modal(ctx.Layers.Overlay, { Title = "⚙  SETTINGS", Size = Vector2.new(720, 716), Accent = Colors.Blue })
+	Util.Label({
+		Text = "Tune the table to the way you play.", Size = UDim2.fromOffset(500, 18), Position = UDim2.fromOffset(30, 58),
+		TextSize = 14, Font = Fonts.Medium, TextColor3 = Colors.TextMuted, ZIndex = 203, Parent = modal.Frame,
+	})
+	local body = modal.Body
+	local y = 18
+	for _, group in SETTING_GROUPS do
+		Util.Label({ Text = group.Title, Size = UDim2.fromOffset(300, 18), Position = UDim2.fromOffset(4, y), TextSize = 12, Font = Fonts.Black, TextColor3 = Colors.TextMuted, ZIndex = 212, Parent = body })
+		y += 24
+		for _, r in group.Rows do
+			local h = r.Preview and 92 or 78
+			local value = State.Setting(r.Key)
+			if value == nil then
+				value = r.Default ~= false
+			end
+			local row = Components.Panel({ Size = UDim2.new(1, 0, 0, h), Position = UDim2.fromOffset(0, y), Color = Colors.Panel2, StrokeTransparency = 0.5, ZIndex = 211, Parent = body })
+			local tile = Util.Label({
+				Text = r.Icon, Size = UDim2.fromOffset(48, 48), Position = UDim2.new(0, 16, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5),
+				BackgroundTransparency = 0.8, BackgroundColor3 = r.Color, TextXAlignment = Enum.TextXAlignment.Center, TextSize = 24, Font = Fonts.Black,
+				TextColor3 = r.Color, ZIndex = 212, Parent = row,
+			})
+			Util.Corner(13, tile)
+			local tileStroke = Util.Stroke(r.Color, 1.5, 0.55, tile)
+			local textW = r.Preview and -390 or -190
+			Util.Label({ Text = r.Title, Size = UDim2.new(1, textW, 0, 24), Position = UDim2.new(0, 80, 0.5, -22), TextSize = 18, Font = Fonts.Black, ZIndex = 212, Parent = row })
+			Util.Label({
+				Text = r.Desc, Size = UDim2.new(1, textW, 0, 34), Position = UDim2.new(0, 80, 0.5, 2), TextSize = 13, Font = Fonts.Medium, TextWrapped = true,
+				TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = Colors.TextDim, ZIndex = 212, Parent = row,
+			})
+			local state = Util.Label({
+				Text = "", Size = UDim2.fromOffset(40, 20), Position = UDim2.new(1, -96, 0.5, 0), AnchorPoint = Vector2.new(1, 0.5),
+				TextXAlignment = Enum.TextXAlignment.Right, TextSize = 12, Font = Fonts.Black, ZIndex = 212, Parent = row,
+			})
+			-- live preview of the deck colours
+			local preview
+			if r.Preview then
+				preview = {}
+				local holder = New("Frame", { Size = UDim2.fromOffset(130, 76), Position = UDim2.new(1, -150, 0.5, 0), AnchorPoint = Vector2.new(1, 0.5), BackgroundTransparency = 1, ZIndex = 212, Parent = row })
+				for i, card in { Cards.Make(14, 3), Cards.Make(13, 4), Cards.Make(12, 2), Cards.Make(11, 1) } do
+					local cv = CardView.new(holder, Vector2.new(44, 62), { Position = UDim2.fromOffset(22 + (i - 1) * 29, 38), Rotation = (i - 2.5) * 5, ZIndex = 213 + i })
+					preview[i] = { View = cv, Card = card }
 				end
-			end,
-		})
+			end
+			local function paint(on)
+				state.Text = on and "ON" or "OFF"
+				state.TextColor3 = on and Colors.Green or Colors.TextMuted
+				tile.TextTransparency = on and 0 or 0.45
+				tileStroke.Transparency = on and 0.4 or 0.8
+				if preview then
+					local old = CardView.FourColor
+					CardView.FourColor = on
+					for _, pv in preview do
+						pv.View:SetCard(pv.Card)
+						pv.View:ShowFace()
+					end
+					CardView.FourColor = old
+				end
+			end
+			paint(value)
+			Components.Toggle({
+				Value = value,
+				Position = UDim2.new(1, -18, 0.5, 0),
+				AnchorPoint = Vector2.new(1, 0.5),
+				ZIndex = 212,
+				Parent = row,
+				OnChanged = function(v)
+					paint(v)
+					State.SetSetting(r.Key, v)
+					if r.Key == "Sound" then
+						Sound.Enabled = v
+					elseif r.Key == "FourColor" then
+						CardView.FourColor = v
+					elseif r.Key == "FastAnimations" then
+						Util.TimeScale = v and 0.6 or 1
+					end
+				end,
+			})
+			y += h + 10
+		end
+		y += 8
 	end
+	-- footer
+	local footer = New("Frame", { Size = UDim2.new(1, 0, 0, 52), Position = UDim2.new(0, 0, 1, -52), BackgroundTransparency = 1, ZIndex = 211, Parent = body })
+	Util.Label({
+		Text = "✔  Changes save automatically", Size = UDim2.fromOffset(320, 52), TextSize = 14, Font = Fonts.Bold, TextColor3 = Colors.Green, ZIndex = 212, Parent = footer,
+	})
+	Components.Button({
+		Text = "DONE", Size = UDim2.fromOffset(160, 50), Position = UDim2.new(1, 0, 0, 0), AnchorPoint = Vector2.new(1, 0), Color = Colors.Blue, TextSize = 18, ZIndex = 212, Parent = footer,
+		OnClick = modal.Close,
+	})
 end
 
 -- =================================================================== Results
@@ -12169,7 +12259,12 @@ function Util.New(className: string, props: { [string]: any }?, children: { Inst
 	return inst
 end
 
+-- Global speed multiplier for tweens (the "Faster animations" setting lowers it).
+Util.TimeScale = 1
+
 function Util.Tween(inst: Instance, time: number, props, style: Enum.EasingStyle?, dir: Enum.EasingDirection?, delay: number?)
+	time *= Util.TimeScale
+	delay = delay and delay * Util.TimeScale
 	local info = TweenInfo.new(time, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out, 0, false, delay or 0)
 	local tween = TweenService:Create(inst, info, props)
 	tween:Play()
