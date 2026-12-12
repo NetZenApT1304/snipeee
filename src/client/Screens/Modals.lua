@@ -18,6 +18,7 @@ local Components = require(UI.Components)
 local Effects = require(UI.Effects)
 local Sound = require(UI.Sound)
 local CardView = require(UI.CardView)
+local ChipView = require(UI.ChipView)
 
 local Competitive = require(script.Parent.Competitive)
 
@@ -33,43 +34,145 @@ function Modals.Daily(ctx)
 	if not data then
 		return
 	end
-	local modal = Components.Modal(ctx.Layers.Overlay, { Title = "🎁 DAILY REWARDS", Size = Vector2.new(980, 470), Accent = Colors.Green })
-	Util.Label({
-		Text = "Log in every day to grow your streak. Miss a day and it resets to Day 1.",
-		Size = UDim2.new(1, 0, 0, 22), TextSize = 16, Font = Fonts.Medium, TextColor3 = Colors.TextDim, ZIndex = 210, Parent = modal.Body,
-	})
-	local row = New("Frame", { Size = UDim2.new(1, 0, 0, 200), Position = UDim2.fromOffset(0, 40), BackgroundTransparency = 1, ZIndex = 210, Parent = modal.Body })
-	Util.List(Enum.FillDirection.Horizontal, 10, row, Enum.HorizontalAlignment.Center)
+	local rewards = Config.DailyRewards
 	local daily = data.Daily
-	local nextDay = daily.CanClaim and daily.NextStreak or (daily.Streak % #Config.DailyRewards + 1)
-	local cells = {}
-	for day, amount in Config.DailyRewards do
-		local claimed = (daily.CanClaim and day < nextDay) or (not daily.CanClaim and day <= daily.Streak)
-		local isNext = daily.CanClaim and day == nextDay
-		local big = day == #Config.DailyRewards
-		local cell = Components.Panel({
-			Size = UDim2.fromOffset(big and 150 or 116, 190),
-			Color = isNext and Color3.fromRGB(30, 90, 60) or Colors.Panel2,
-			StrokeColor = isNext and Colors.Green or (big and Colors.Gold or Colors.Stroke),
-			StrokeThickness = isNext and 3 or 1.5,
-			LayoutOrder = day,
-			ZIndex = 211,
-			Parent = row,
-		})
-		Util.Label({ Text = "DAY " .. day, Size = UDim2.new(1, 0, 0, 22), Position = UDim2.fromOffset(0, 12), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 15, Font = Fonts.Black, TextColor3 = Colors.TextDim, ZIndex = 212, Parent = cell })
-		Util.Label({ Text = big and "💰" or Config.CurrencyIcon, Size = UDim2.new(1, 0, 0, 60), Position = UDim2.fromOffset(0, 42), TextXAlignment = Enum.TextXAlignment.Center, TextSize = big and 48 or 40, Font = Fonts.Black, TextColor3 = Colors.Gold, ZIndex = 212, Parent = cell })
-		Util.Label({ Text = Format.Commas(amount), Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, 110), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 22, Font = Fonts.Black, ZIndex = 212, Parent = cell })
-		if claimed then
-			local check = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.45, ZIndex = 215, Parent = cell })
-			Util.Corner(16, check)
-			Util.Label({ Text = "✔", Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 54, Font = Fonts.Black, TextColor3 = Colors.Green, ZIndex = 216, Parent = check })
+	local nextDay = daily.CanClaim and daily.NextStreak or (daily.Streak % #rewards + 1)
+	-- the streak you'd be on after claiming today (or the one you already hold)
+	local streakNow = daily.CanClaim and (daily.NextStreak - 1) or daily.Streak
+	-- after Day 7 the cycle wraps back to Day 1 without losing anything
+	local newWeek = daily.CanClaim and daily.NextStreak == 1 and daily.Streak >= #rewards
+	local lostStreak = daily.CanClaim and daily.NextStreak == 1 and daily.Streak > 1 and not newWeek
+
+	local modal = Components.Modal(ctx.Layers.Overlay, { Title = "🎁  DAILY REWARDS", Size = Vector2.new(1040, 570), Accent = Colors.Green })
+	Util.Label({
+		Text = "Log in every day to grow your streak. Miss a day and it resets to Day 1.", Size = UDim2.fromOffset(700, 18), Position = UDim2.fromOffset(30, 58),
+		TextSize = 14, Font = Fonts.Medium, TextColor3 = Colors.TextMuted, ZIndex = 203, Parent = modal.Frame,
+	})
+	local body = modal.Body
+
+	-- Streak header -------------------------------------------------------------------------
+	local head = New("Frame", { Size = UDim2.new(1, 0, 0, 84), Position = UDim2.fromOffset(0, 18), BackgroundColor3 = Color3.fromRGB(12, 14, 24), BackgroundTransparency = 0.2, ZIndex = 210, Parent = body })
+	Util.Corner(16, head)
+	Util.Stroke(Colors.Stroke, 1.5, 0.5, head)
+	local flame = Util.Label({
+		Text = "🔥", Size = UDim2.fromOffset(56, 56), Position = UDim2.fromOffset(14, 14), BackgroundTransparency = 0.8, BackgroundColor3 = Colors.Orange,
+		TextXAlignment = Enum.TextXAlignment.Center, TextSize = 30, Font = Fonts.Black, ZIndex = 211, Parent = head,
+	})
+	Util.Corner(14, flame)
+	Util.Stroke(Colors.Orange, 1.5, 0.5, flame)
+	Util.Label({
+		Text = lostStreak and "STREAK RESET" or (newWeek and "NEW WEEK!" or (streakNow .. "-DAY STREAK")), Size = UDim2.fromOffset(300, 30), Position = UDim2.fromOffset(84, 14),
+		TextSize = 24, Font = Fonts.Black, TextColor3 = lostStreak and Colors.Red or (newWeek and Colors.Green or Colors.Orange), ZIndex = 211, Parent = head,
+	})
+	Util.Label({
+		Text = lostStreak and ("You missed a day. Your " .. daily.Streak .. "-day streak starts over.")
+			or (newWeek and "You finished a full week. A fresh cycle starts today!")
+			or (daily.CanClaim and "Claim today to keep it going!" or "Today's reward is in the bag."),
+		Size = UDim2.fromOffset(360, 18), Position = UDim2.fromOffset(84, 46), TextSize = 14, Font = Fonts.Bold, TextColor3 = Colors.TextDim, ZIndex = 211, Parent = head,
+	})
+	-- weekly total
+	local total, earned = 0, 0
+	for day, amount in rewards do
+		total += amount
+		if day <= streakNow then
+			earned += amount
 		end
-		cells[day] = cell
 	end
+	Util.Label({
+		Text = "THIS WEEK", Size = UDim2.fromOffset(220, 16), Position = UDim2.new(1, -20, 0, 16), AnchorPoint = Vector2.new(1, 0),
+		TextXAlignment = Enum.TextXAlignment.Right, TextSize = 12, Font = Fonts.Black, TextColor3 = Colors.TextMuted, ZIndex = 211, Parent = head,
+	})
+	Util.Label({
+		Text = string.format('%s %s <font color="#%s">/ %s</font>', Config.CurrencyIcon, Format.Commas(earned), Util.Hex(Colors.TextMuted), Format.Commas(total)),
+		RichText = true, Size = UDim2.fromOffset(300, 28), Position = UDim2.new(1, -20, 0, 34), AnchorPoint = Vector2.new(1, 0),
+		TextXAlignment = Enum.TextXAlignment.Right, TextSize = 22, Font = Fonts.Black, TextColor3 = Colors.Gold, ZIndex = 211, Parent = head,
+	})
+
+	-- Day track -----------------------------------------------------------------------------
+	local track = New("Frame", { Size = UDim2.new(1, 0, 0, 250), Position = UDim2.fromOffset(0, 122), BackgroundTransparency = 1, ZIndex = 210, Parent = body })
+	local n = #rewards
+	local gap, bigW = 12, 180
+	local smallW = math.floor((984 - bigW - gap * (n - 1)) / (n - 1))
+	-- progress rail behind the cells
+	local rail = New("Frame", { Size = UDim2.new(1, -60, 0, 6), Position = UDim2.new(0, 30, 0, 236), BackgroundColor3 = Color3.fromRGB(12, 14, 24), ZIndex = 210, Parent = track })
+	Util.Round(rail)
+	local fill = New("Frame", { Size = UDim2.fromScale(math.clamp((streakNow - 0.5) / (n - 0.5), 0, 1), 1), BackgroundColor3 = Colors.Green, ZIndex = 211, Parent = rail })
+	Util.Round(fill)
+	Util.Gradient({ Colors.Green, Colors.Gold }, 0, fill)
+	local x = 0
+	for day, amount in rewards do
+		local claimed = day <= streakNow and not (daily.CanClaim and day == nextDay)
+		local isToday = daily.CanClaim and day == nextDay
+		local isTomorrow = not daily.CanClaim and day == nextDay
+		local big = day == n
+		local w = big and bigW or smallW
+		local accent = big and Colors.Gold or (isToday and Colors.Green or Colors.Stroke)
+		local cell = Components.Panel({
+			Size = UDim2.fromOffset(w, 218), Position = UDim2.fromOffset(x, isToday and 0 or 8), Color = isToday and Color3.fromRGB(26, 70, 50) or Colors.Panel2,
+			StrokeColor = accent, StrokeThickness = isToday and 3 or 1.5, StrokeTransparency = (isToday or big) and 0 or 0.4, Clip = true, ZIndex = 211, Parent = track,
+		})
+		x += w + gap
+		if big or isToday then
+			local glow = New("Frame", {
+				Size = UDim2.fromOffset(150, 150), Position = UDim2.fromScale(0.5, 0.45), AnchorPoint = Vector2.new(0.5, 0.5),
+				BackgroundColor3 = big and Colors.Gold or Colors.Green, BackgroundTransparency = 0.85, ZIndex = 211, Parent = cell,
+			})
+			Util.Round(glow)
+		end
+		-- header strip
+		local headText = isToday and "TODAY" or (isTomorrow and "TOMORROW" or ("DAY " .. day))
+		Util.Label({
+			Text = big and (isTomorrow and "TOMORROW  ★" or ((isToday and "TODAY" or ("DAY " .. day)) .. "  •  JACKPOT")) or headText, Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = (isToday or big) and 0 or 1,
+			BackgroundColor3 = big and Colors.Gold or Colors.Green, TextXAlignment = Enum.TextXAlignment.Center, TextSize = 13, Font = Fonts.Black,
+			TextColor3 = (isToday or big) and Color3.fromRGB(16, 20, 14) or (isTomorrow and Colors.Text or Colors.TextDim), ZIndex = 213, Parent = cell,
+		})
+		-- reward visual: a chip stack that grows with the day, or a money bag for the jackpot
+		if big then
+			Util.Label({ Text = "💰", Size = UDim2.new(1, 0, 0, 90), Position = UDim2.fromOffset(0, 40), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 72, Font = Fonts.Black, ZIndex = 213, Parent = cell })
+		else
+			local stacks = math.min(3, math.ceil(day / 2))
+			local height = 2 + day
+			for k = 1, stacks do
+				local cx = w / 2 + (k - (stacks + 1) / 2) * 30
+				for c = 1, math.max(2, height - (k - 1) * 2) do
+					local chip = ChipView.Chip(cell, 34, nil, 213 + c)
+					chip.Position = UDim2.fromOffset(cx, 116 - (c - 1) * 6)
+				end
+			end
+		end
+		Util.Label({
+			Text = Config.CurrencyIcon .. " " .. Format.Commas(amount), Size = UDim2.new(1, 0, 0, 28), Position = UDim2.fromOffset(0, 144), TextXAlignment = Enum.TextXAlignment.Center,
+			TextSize = big and 26 or 21, Font = Fonts.Black, TextColor3 = (big or isToday) and Colors.Gold or Colors.Text, ZIndex = 213, Parent = cell,
+		})
+		Util.Label({
+			Text = claimed and "CLAIMED" or (isToday and "READY!" or (big and "Biggest reward" or "")), Size = UDim2.new(1, 0, 0, 16), Position = UDim2.fromOffset(0, 176),
+			TextXAlignment = Enum.TextXAlignment.Center, TextSize = 12, Font = Fonts.Black, TextColor3 = claimed and Colors.Green or (isToday and Colors.Green or Colors.GoldLight), ZIndex = 213, Parent = cell,
+		})
+		if claimed then
+			local veil = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.5, ZIndex = 230, Parent = cell })
+			Util.Corner(16, veil)
+			local check = Util.Label({
+				Text = "✔", Size = UDim2.fromOffset(50, 50), Position = UDim2.fromScale(0.5, 0.45), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 0,
+				BackgroundColor3 = Colors.Green, TextXAlignment = Enum.TextXAlignment.Center, TextSize = 26, Font = Fonts.Black, ZIndex = 231, Parent = cell,
+			})
+			Util.Round(check)
+			Util.Stroke(Color3.new(1, 1, 1), 3, 0.1, check)
+		end
+		-- node on the rail
+		local node = New("Frame", {
+			Size = UDim2.fromOffset(16, 16), Position = UDim2.fromOffset(x - gap - w / 2, 239), AnchorPoint = Vector2.new(0.5, 0.5),
+			BackgroundColor3 = (claimed or isToday) and Colors.Green or Colors.Panel3, ZIndex = 212, Parent = track,
+		})
+		Util.Round(node)
+		Util.Stroke(Colors.Panel, 3, 0, node)
+	end
+
+	-- Claim ---------------------------------------------------------------------------------
 	local claimBtn
 	claimBtn = Components.Button({
-		Text = daily.CanClaim and ("CLAIM DAY " .. nextDay .. "  •  " .. Config.CurrencyIcon .. " " .. Format.Commas(Config.DailyRewards[nextDay])) or "COME BACK TOMORROW",
-		Size = UDim2.new(1, 0, 0, 70), Position = UDim2.new(0, 0, 1, -74), Color = daily.CanClaim and Colors.Green or Colors.Panel3, TextSize = 24, ZIndex = 212, Parent = modal.Body,
+		Text = daily.CanClaim and ("CLAIM DAY " .. nextDay .. "  •  " .. Config.CurrencyIcon .. " " .. Format.Commas(rewards[nextDay])) or "COME BACK TOMORROW",
+		Icon = daily.CanClaim and "🎁" or nil,
+		Size = UDim2.new(1, 0, 0, 66), Position = UDim2.new(0, 0, 1, -70), Color = daily.CanClaim and Colors.Green or Colors.Panel3, TextSize = 24, ZIndex = 212, Parent = body,
 		OnClick = function()
 			local res = State.Invoke("ClaimDaily")
 			if res and res.Ok then
@@ -82,8 +185,21 @@ function Modals.Daily(ctx)
 			end
 		end,
 	})
-	if not daily.CanClaim then
+	local note = Util.Label({
+		Text = "", Size = UDim2.new(1, 0, 0, 20), Position = UDim2.new(0, 0, 1, -96), TextXAlignment = Enum.TextXAlignment.Center,
+		TextSize = 14, Font = Fonts.Bold, TextColor3 = Colors.TextDim, RichText = true, ZIndex = 212, Parent = body,
+	})
+	if daily.CanClaim then
+		note.Text = nextDay == n and "🎉 Jackpot day! Claim the biggest reward of the week." or string.format("Tomorrow: Day %d  •  %s %s", nextDay + 1, Config.CurrencyIcon, Format.Commas(rewards[nextDay + 1]))
+	else
 		claimBtn.SetEnabled(false)
+		task.spawn(function()
+			while modal.Dim.Parent do
+				local left = 86400 - os.time() % 86400
+				note.Text = string.format('Next reward (Day %d  •  %s %s) unlocks in <font color="#%s">%s</font>', nextDay, Config.CurrencyIcon, Format.Commas(rewards[nextDay]), Util.Hex(Colors.Green), Format.Time(left))
+				task.wait(1)
+			end
+		end)
 	end
 end
 
