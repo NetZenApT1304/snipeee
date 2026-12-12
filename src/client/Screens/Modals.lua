@@ -527,31 +527,116 @@ end
 
 -- =================================================================== Loading
 function Modals.Loading(layer: Instance)
-	local dim = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.4, Visible = false, ZIndex = 600, Parent = layer })
-	local label = Util.Label({ Text = "", Size = UDim2.fromOffset(800, 40), Position = UDim2.fromScale(0.5, 0.58), AnchorPoint = Vector2.new(0.5, 0.5), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 24, Font = Fonts.Black, ZIndex = 601, Parent = dim })
-	local spinner = Util.Label({ Text = "♠", Size = UDim2.fromOffset(80, 80), Position = UDim2.fromScale(0.5, 0.47), AnchorPoint = Vector2.new(0.5, 0.5), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 64, Font = Fonts.Black, TextColor3 = Colors.Gold, ZIndex = 601, Parent = dim })
+	local dim = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(6, 8, 14), BackgroundTransparency = 0.04, Visible = false, ZIndex = 600, Parent = layer })
+	-- a faint felt-green glow behind the cards
+	-- (stacked rings fake a soft radial falloff)
+	for _, size in { 620, 500, 380, 260 } do
+		local ring = New("Frame", {
+			Size = UDim2.fromOffset(size, size), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Color3.fromRGB(40, 150, 95),
+			BackgroundTransparency = 0.965, ZIndex = 600, Parent = dim,
+		})
+		Util.Round(ring)
+	end
+	local holder = New("Frame", { Size = UDim2.fromOffset(600, 400), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 601, Parent = dim })
+	local holderScale = New("UIScale", { Parent = holder })
+	local logo = Util.Label({
+		Text = Config.GameName, Size = UDim2.new(1, 0, 0, 50), Position = UDim2.fromOffset(0, 20), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 46,
+		Font = Fonts.Black, ZIndex = 602, Parent = holder,
+	})
+	Util.Gradient({ Color3.fromRGB(255, 248, 210), Colors.Gold, Colors.GoldDark }, 90, logo)
+	New("UIStroke", { Color = Color3.fromRGB(60, 30, 0), Thickness = 2, Parent = logo })
+	Util.Label({
+		Text = "♠  " .. string.upper(Config.GameSubtitle or "Poker Club") .. "  ♥", Size = UDim2.new(1, 0, 0, 18), Position = UDim2.fromOffset(0, 72), TextXAlignment = Enum.TextXAlignment.Center,
+		TextSize = 13, Font = Fonts.Black, TextColor3 = Colors.TextMuted, ZIndex = 602, Parent = holder,
+	})
+
+	-- four face-up suit cards that take turns jumping, like they're being dealt
+	local suits = { { "♠", Color3.fromRGB(25, 25, 32) }, { "♥", Color3.fromRGB(214, 32, 48) }, { "♣", Color3.fromRGB(25, 25, 32) }, { "♦", Color3.fromRGB(214, 32, 48) } }
+	local cards = {}
+	for i, suit in suits do
+		local x = 300 + (i - 2.5) * 86
+		local card = New("Frame", {
+			Size = UDim2.fromOffset(70, 98), Position = UDim2.fromOffset(x, 180), AnchorPoint = Vector2.new(0.5, 0.5), Rotation = (i - 2.5) * 6,
+			BackgroundColor3 = Color3.fromRGB(250, 250, 245), ZIndex = 603, Parent = holder,
+		})
+		Util.Corner(9, card)
+		Util.Stroke(Color3.fromRGB(0, 0, 0), 1.5, 0.6, card)
+		Util.Label({ Text = suit[1], Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 46, Font = Fonts.Black, TextColor3 = suit[2], ZIndex = 604, Parent = card })
+		Util.Label({ Text = suit[1], Size = UDim2.fromOffset(20, 20), Position = UDim2.fromOffset(4, 2), TextSize = 15, Font = Fonts.Black, TextColor3 = suit[2], ZIndex = 604, Parent = card })
+		local shadow = New("Frame", {
+			Size = UDim2.fromOffset(60, 10), Position = UDim2.fromOffset(x, 240), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Color3.new(0, 0, 0),
+			BackgroundTransparency = 0.75, ZIndex = 602, Parent = holder,
+		})
+		Util.Round(shadow)
+		cards[i] = { Frame = card, Shadow = shadow, X = x, Rot = (i - 2.5) * 6 }
+	end
+
+	local label = Util.Label({
+		Text = "", Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, 272), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 22, Font = Fonts.Black, ZIndex = 602, Parent = holder,
+	})
+	-- three dots that light up in turn
+	local dots = {}
+	for i = 1, 3 do
+		local d = New("Frame", {
+			Size = UDim2.fromOffset(8, 8), Position = UDim2.fromOffset(300 + (i - 2) * 18, 318), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Colors.Gold,
+			BackgroundTransparency = 0.7, ZIndex = 602, Parent = holder,
+		})
+		Util.Round(d)
+		dots[i] = d
+	end
+	local tipBox = New("Frame", { Size = UDim2.fromOffset(720, 40), Position = UDim2.new(0.5, 0, 1, -70), AnchorPoint = Vector2.new(0.5, 0), BackgroundColor3 = Color3.fromRGB(16, 19, 31), BackgroundTransparency = 0.25, ZIndex = 601, Parent = dim })
+	Util.Round(tipBox)
+	Util.Stroke(Colors.Stroke, 1.5, 0.5, tipBox)
+	local tip = Util.Label({
+		Text = "", RichText = true, Size = UDim2.new(1, -40, 1, 0), Position = UDim2.fromOffset(20, 0), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 15, Font = Fonts.Medium,
+		TextColor3 = Colors.TextDim, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 602, Parent = tipBox,
+	})
+
 	local api = {}
 	local token = 0
 	function api.Show(text)
 		token += 1
 		local t = token
 		label.Text = text or "Loading..."
-		dim.Visible = true
+		tip.Text = string.format('<font color="#%s"><b>TIP</b></font>   %s', Util.Hex(Colors.Gold), Theme.Tips[math.random(1, #Theme.Tips)])
+		if not dim.Visible then
+			dim.Visible = true
+			dim.BackgroundTransparency = 1
+			holderScale.Scale = 0.92
+		end
+		-- (also recovers if Show lands while a Hide fade is still running)
+		Tween(dim, 0.25, { BackgroundTransparency = 0.04 })
+		Tween(holderScale, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
 		task.spawn(function()
-			local suits = { "♠", "♥", "♦", "♣" }
 			local i = 0
 			while dim.Visible and t == token do
 				i += 1
-				spinner.Text = suits[i % 4 + 1]
-				spinner.TextColor3 = (i % 4 == 0 or i % 4 == 1) and Colors.Red or Colors.Gold
-				Tween(spinner, 0.25, { Rotation = spinner.Rotation + 90 })
-				task.wait(0.25)
+				local cur = (i - 1) % #cards + 1
+				for k, c in cards do
+					local up = k == cur
+					Tween(c.Frame, 0.22, { Position = UDim2.fromOffset(c.X, up and 160 or 180), Rotation = up and 0 or c.Rot }, Enum.EasingStyle.Back)
+					Tween(c.Shadow, 0.22, { Size = UDim2.fromOffset(up and 44 or 60, 10), BackgroundTransparency = up and 0.88 or 0.75 })
+				end
+				for k, d in dots do
+					Tween(d, 0.2, { BackgroundTransparency = k == (i - 1) % 3 + 1 and 0 or 0.7 })
+				end
+				task.wait(0.3)
 			end
 		end)
 	end
 	function api.Hide()
 		token += 1
-		dim.Visible = false
+		if not dim.Visible then
+			return
+		end
+		local t = token
+		Tween(dim, 0.2, { BackgroundTransparency = 1 })
+		Tween(holderScale, 0.2, { Scale = 1.05 })
+		task.delay(0.2, function()
+			if t == token then
+				dim.Visible = false
+			end
+		end)
 	end
 	return api
 end
