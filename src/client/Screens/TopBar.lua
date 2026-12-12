@@ -183,7 +183,8 @@ function TopBar.new(ctx)
 		ZIndex = 53,
 		Parent = wallet,
 		OnClick = function()
-			ctx.Router.Go("Shop", { Tab = "Bundles" })
+			-- Chips are earned, never bought: the + opens the daily reward.
+			ctx.OpenDaily()
 		end,
 	})
 	local _p = plus

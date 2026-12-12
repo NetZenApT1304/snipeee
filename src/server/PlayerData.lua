@@ -77,7 +77,6 @@ local function makeTemplate()
 			TournamentsPlayed = 0,
 			TournamentsWon = 0,
 			Top3 = 0,
-			ChipsEarnedInShop = 0,
 			ItemsBought = 0,
 		},
 		Daily = { LastDay = -1, Streak = 0 },

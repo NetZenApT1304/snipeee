@@ -159,10 +159,6 @@ bindFunction("EquipItem", 4, function(player, itemId)
 	return ShopService.Equip(player, itemId)
 end)
 
-bindFunction("PromptBundle", 2, function(player, index)
-	return ShopService.PromptBundle(player, index)
-end)
-
 bindFunction("ClaimDaily", 1, function(player)
 	local data = PlayerData.Get(player)
 	local day = ShopCatalog.DayNumber()

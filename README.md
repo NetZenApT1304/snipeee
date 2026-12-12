@@ -64,7 +64,8 @@ Station, Maniac, Solid) and a skill level. They react with emotes after big pots
 - Level-up rewards
 - Ranked prizes
 - Free-chip bailout when you're broke (1 h cooldown)
-- Robux chip bundles
+
+Chips can't be bought with Robux, and nothing bought with Robux ever grants chips.
 
 **Shop.** 7 cosmetic categories with 5 rarities (Common → Mythic):
 
@@ -130,17 +131,16 @@ change the source.
 
 ## Selling Robux items
 
-Everything bought with Robux uses **Developer Products**. Create them in the Creator Dashboard
+The only things sold for Robux are the cosmetic exclusives. Chips are never sold for Robux. They use **Developer Products**. Create them in the Creator Dashboard
 (Monetization → Developer Products), then paste each product id in:
 
 - **Exclusive card backs and felts:** set `ProductId` on each `Exclusive = true` item in
   `src/shared/ShopCatalog.lua`. `RobuxPrice` is what the shop displays, so keep it equal to the
   product's price.
-- **Chip bundles:** set `ProductId` in `Config.ChipBundles` (`src/shared/Config.lua`).
 
-An item or bundle with `ProductId = 0` shows as "not on sale yet" and can't be bought. Purchases
+An item with `ProductId = 0` shows as "not on sale yet" and can't be bought. Purchases
 are granted in `ShopService`'s `ProcessReceipt`. Grants are idempotent per receipt, exclusives
-are equipped automatically, and duplicates are refunded as chips.
+are equipped automatically, and a duplicate receipt only shows a notice (it never pays out chips).
 
 To add another exclusive, copy one of the existing entries, give it a new `Id`, set
 `Exclusive = true`, `RobuxPrice` and `ProductId`, and pick its colours in `Data`.

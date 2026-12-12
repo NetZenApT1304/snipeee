@@ -36,7 +36,6 @@ Remotes.Functions = {
 	"ClaimBailout",
 	"GetLeaderboard",
 	"UpdateSettings",
-	"PromptBundle",
 }
 
 local folder

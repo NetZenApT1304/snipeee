@@ -26,14 +26,9 @@ Config.Bailout = {
 -- 7-day login streak. Missing a day resets the streak.
 Config.DailyRewards = { 500, 750, 1000, 1500, 2000, 3000, 6000 }
 
--- Robux bundles (Developer Products). Put real product ids from the Creator
--- Dashboard here; bundles with ProductId = 0 are shown as "unavailable".
-Config.ChipBundles = {
-	{ ProductId = 0, Chips = 10000, Name = "Pocket Change", Robux = 49, Bonus = nil },
-	{ ProductId = 0, Chips = 30000, Name = "Short Stack", Robux = 129, Bonus = "+15%" },
-	{ ProductId = 0, Chips = 75000, Name = "Big Stack", Robux = 299, Bonus = "+25%" },
-	{ ProductId = 0, Chips = 200000, Name = "Whale Vault", Robux = 699, Bonus = "+45%" },
-}
+-- Chips can NEVER be bought with Robux. They are only earned by playing,
+-- levelling up, daily rewards, ranked prizes and the free-chip bailout.
+-- Robux only buys cosmetic Exclusive items (see ShopCatalog).
 
 -- ===================================================================
 -- Table / turn rules

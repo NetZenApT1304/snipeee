@@ -118,14 +118,9 @@ Config.Bailout = {
 -- 7-day login streak. Missing a day resets the streak.
 Config.DailyRewards = { 500, 750, 1000, 1500, 2000, 3000, 6000 }
 
--- Robux bundles (Developer Products). Put real product ids from the Creator
--- Dashboard here; bundles with ProductId = 0 are shown as "unavailable".
-Config.ChipBundles = {
-	{ ProductId = 0, Chips = 10000, Name = "Pocket Change", Robux = 49, Bonus = nil },
-	{ ProductId = 0, Chips = 30000, Name = "Short Stack", Robux = 129, Bonus = "+15%" },
-	{ ProductId = 0, Chips = 75000, Name = "Big Stack", Robux = 299, Bonus = "+25%" },
-	{ ProductId = 0, Chips = 200000, Name = "Whale Vault", Robux = 699, Bonus = "+45%" },
-}
+-- Chips can NEVER be bought with Robux. They are only earned by playing,
+-- levelling up, daily rewards, ranked prizes and the free-chip bailout.
+-- Robux only buys cosmetic Exclusive items (see ShopCatalog).
 
 -- ===================================================================
 -- Table / turn rules
@@ -777,7 +772,6 @@ Remotes.Functions = {
 	"ClaimBailout",
 	"GetLeaderboard",
 	"UpdateSettings",
-	"PromptBundle",
 }
 
 local folder
@@ -2593,10 +2587,6 @@ bindFunction("EquipItem", 4, function(player, itemId)
 	return ShopService.Equip(player, itemId)
 end)
 
-bindFunction("PromptBundle", 2, function(player, index)
-	return ShopService.PromptBundle(player, index)
-end)
-
 bindFunction("ClaimDaily", 1, function(player)
 	local data = PlayerData.Get(player)
 	local day = ShopCatalog.DayNumber()
@@ -2787,7 +2777,6 @@ local function makeTemplate()
 			TournamentsPlayed = 0,
 			TournamentsWon = 0,
 			Top3 = 0,
-			ChipsEarnedInShop = 0,
 			ItemsBought = 0,
 		},
 		Daily = { LastDay = -1, Streak = 0 },
@@ -4387,8 +4376,9 @@ return PokerTable
 	ShopService
 	- Chip purchases of cosmetics (with the daily featured discount)
 	- Equipping owned cosmetics
-	- Robux: chip bundles and Robux-exclusive cosmetics, both sold as
-	  Developer Products and granted in ProcessReceipt (idempotent).
+	- Robux: ONLY cosmetic exclusives (card backs / felts), sold as Developer
+	  Products and granted in ProcessReceipt (idempotent). Chips are never
+	  sold for Robux and Robux purchases never grant chips.
 ]]
 
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -4470,27 +4460,6 @@ function ShopService.PromptExclusive(player: Player, itemId: string)
 	return { Ok = true, Prompted = true }
 end
 
-function ShopService.PromptBundle(player: Player, index: number)
-	local bundle = Config.ChipBundles[tonumber(index) or 0]
-	if not bundle then
-		return { Ok = false, Error = "Bundle not found." }
-	end
-	if bundle.ProductId == 0 then
-		return { Ok = false, Error = "This bundle isn't on sale yet." }
-	end
-	MarketplaceService:PromptProductPurchase(player, bundle.ProductId)
-	return { Ok = true, Prompted = true }
-end
-
-local function bundleFor(productId: number)
-	for _, b in Config.ChipBundles do
-		if b.ProductId ~= 0 and b.ProductId == productId then
-			return b
-		end
-	end
-	return nil
-end
-
 local function processReceipt(receipt)
 	local player = Players:GetPlayerByUserId(receipt.PlayerId)
 	if not player then
@@ -4504,16 +4473,12 @@ local function processReceipt(receipt)
 		return Enum.ProductPurchaseDecision.PurchaseGranted
 	end
 
-	local bundle = bundleFor(receipt.ProductId)
 	local exclusive = ShopCatalog.GetByProductId(receipt.ProductId)
-	if bundle then
-		PlayerData.AddChips(player, bundle.Chips, "robux bundle")
-		PlayerData.Notify(player, string.format("+%s chips! Thanks for your support.", Format.Commas(bundle.Chips)), "success")
-	elseif exclusive then
+	if exclusive then
 		if data.Owned[exclusive.Id] then
-			-- Already owned (bought twice somehow) - compensate with chips.
-			PlayerData.AddChips(player, exclusive.RobuxPrice * 200, "duplicate exclusive")
-			PlayerData.Notify(player, "You already owned that, so we added chips instead.", "info")
+			-- Already owned (prompt is blocked for owned items, so this is a rare race).
+			-- Never compensate with chips: Robux must not turn into chips.
+			PlayerData.Notify(player, "You already own " .. exclusive.Name .. ".", "info")
 		else
 			data.Owned[exclusive.Id] = true
 			data.Equipped[exclusive.Category] = exclusive.Id
@@ -7264,7 +7229,6 @@ return ScreenBase
 		- Featured: 4 daily items at 30% off with a refresh countdown
 		- Exclusives: Robux-only card backs and felts
 		- One tab per cosmetic category, with rarity-coloured item cards
-		- Chip bundles (Robux developer products)
 	Clicking an item opens a detail view with a big preview, buy-confirm and equip.
 ]]
 
@@ -7281,7 +7245,6 @@ local Util = require(UI.Util)
 local Components = require(UI.Components)
 local Effects = require(UI.Effects)
 local Sound = require(UI.Sound)
-local ChipView = require(UI.ChipView)
 
 local ScreenBase = require(script.Parent.ScreenBase)
 local Previews = require(script.Parent.Previews)
@@ -7671,59 +7634,6 @@ function Shop.new(ctx)
 		end
 	end
 
-	local function renderBundles()
-		Util.Label({ Text = Config.CurrencyIcon .. " CHIP BUNDLES", Size = UDim2.fromOffset(700, 40), TextSize = 28, Font = Fonts.Black, Parent = content })
-		Util.Label({
-			Text = "Top up your stack. Chips are also earned by playing, levelling up and daily rewards.",
-			Size = UDim2.fromOffset(1000, 22), Position = UDim2.fromOffset(0, 40), TextSize = 16, Font = Fonts.Medium, TextColor3 = Colors.TextDim, Parent = content,
-		})
-		local row = New("Frame", { Size = UDim2.new(1, 0, 0, 440), Position = UDim2.fromOffset(0, 90), BackgroundTransparency = 1, Parent = content })
-		Util.List(Enum.FillDirection.Horizontal, 20, row, Enum.HorizontalAlignment.Center)
-		for i, bundle in Config.ChipBundles do
-			local card = Components.Panel({ Size = UDim2.fromOffset(290, 430), Color = Colors.Panel, StrokeColor = Colors.GoldDark, LayoutOrder = i, Parent = row })
-			-- chip pile grows with the bundle
-			local pile = New("Frame", { Size = UDim2.fromOffset(260, 190), Position = UDim2.fromOffset(15, 20), BackgroundTransparency = 1, Parent = card })
-			local stacks = i + 1
-			for sIdx = 1, stacks do
-				for h = 1, 2 + i do
-					local c = ChipView.Chip(pile, 54, ({ "chips_classic", "chips_onyx", "chips_jade", "chips_plasma" })[(sIdx % 4) + 1], 5 + h * 4)
-					c.Position = UDim2.new(0.5, (sIdx - (stacks + 1) / 2) * 46, 1, -30 - (h - 1) * 9)
-				end
-			end
-			if bundle.Bonus then
-				local b = Util.Label({
-					Text = bundle.Bonus .. " BONUS", Size = UDim2.fromOffset(0, 28), AutomaticSize = Enum.AutomaticSize.X, Position = UDim2.fromOffset(14, 14),
-					BackgroundTransparency = 0, BackgroundColor3 = Colors.Red, TextSize = 13, Font = Fonts.Black, ZIndex = 40, Parent = card,
-				})
-				Util.Round(b)
-				New("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), Parent = b })
-			end
-			Util.Label({ Text = bundle.Name, Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, 226), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 24, Font = Fonts.Black, Parent = card })
-			Util.Label({
-				Text = Config.CurrencyIcon .. " " .. Format.Commas(bundle.Chips), Size = UDim2.new(1, 0, 0, 44), Position = UDim2.fromOffset(0, 262),
-				TextXAlignment = Enum.TextXAlignment.Center, TextSize = 38, Font = Fonts.Black, TextColor3 = Colors.Gold, Parent = card,
-			})
-			Util.Label({ Text = "CHIPS", Size = UDim2.new(1, 0, 0, 20), Position = UDim2.fromOffset(0, 306), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 14, Font = Fonts.Black, TextColor3 = Colors.TextDim, Parent = card })
-			local btn = Components.Button({
-				Text = ROBUX .. " " .. bundle.Robux,
-				Size = UDim2.new(1, -40, 0, 60),
-				Position = UDim2.new(0, 20, 1, -80),
-				Color = Colors.Robux,
-				TextSize = 24,
-				Parent = card,
-				OnClick = function()
-					local res = State.Invoke("PromptBundle", i)
-					if not res or not res.Ok then
-						ctx.Toast.Show(res and res.Error or "Unavailable", "warning")
-					end
-				end,
-			})
-			if bundle.ProductId == 0 then
-				btn.SetEnabled(false)
-			end
-		end
-	end
-
 	renderTab = function(tabId)
 		currentTab = tabId
 		featuredTimer = nil
@@ -7732,8 +7642,6 @@ function Shop.new(ctx)
 			renderFeatured()
 		elseif tabId == "Exclusive" then
 			renderExclusive()
-		elseif tabId == "Bundles" then
-			renderBundles()
 		else
 			local items = {}
 			for _, item in ShopCatalog.ByCategory[tabId] do
@@ -7759,7 +7667,6 @@ function Shop.new(ctx)
 	for _, cat in ShopCatalog.Categories do
 		table.insert(tabDefs, { Id = cat.Id, Text = cat.Name, Icon = cat.Icon })
 	end
-	table.insert(tabDefs, { Id = "Bundles", Text = "Chip Bundles", Icon = Config.CurrencyIcon, Color = Colors.Gold })
 	local tabs = Components.Tabs({
 		Parent = frame,
 		Position = UDim2.fromOffset(40, 196),
@@ -9372,7 +9279,8 @@ function TopBar.new(ctx)
 		ZIndex = 53,
 		Parent = wallet,
 		OnClick = function()
-			ctx.Router.Go("Shop", { Tab = "Bundles" })
+			-- Chips are earned, never bought: the + opens the daily reward.
+			ctx.OpenDaily()
 		end,
 	})
 	local _p = plus

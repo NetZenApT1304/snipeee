@@ -4,7 +4,6 @@
 		- Featured: 4 daily items at 30% off with a refresh countdown
 		- Exclusives: Robux-only card backs and felts
 		- One tab per cosmetic category, with rarity-coloured item cards
-		- Chip bundles (Robux developer products)
 	Clicking an item opens a detail view with a big preview, buy-confirm and equip.
 ]]
 
@@ -21,7 +20,6 @@ local Util = require(UI.Util)
 local Components = require(UI.Components)
 local Effects = require(UI.Effects)
 local Sound = require(UI.Sound)
-local ChipView = require(UI.ChipView)
 
 local ScreenBase = require(script.Parent.ScreenBase)
 local Previews = require(script.Parent.Previews)
@@ -411,59 +409,6 @@ function Shop.new(ctx)
 		end
 	end
 
-	local function renderBundles()
-		Util.Label({ Text = Config.CurrencyIcon .. " CHIP BUNDLES", Size = UDim2.fromOffset(700, 40), TextSize = 28, Font = Fonts.Black, Parent = content })
-		Util.Label({
-			Text = "Top up your stack. Chips are also earned by playing, levelling up and daily rewards.",
-			Size = UDim2.fromOffset(1000, 22), Position = UDim2.fromOffset(0, 40), TextSize = 16, Font = Fonts.Medium, TextColor3 = Colors.TextDim, Parent = content,
-		})
-		local row = New("Frame", { Size = UDim2.new(1, 0, 0, 440), Position = UDim2.fromOffset(0, 90), BackgroundTransparency = 1, Parent = content })
-		Util.List(Enum.FillDirection.Horizontal, 20, row, Enum.HorizontalAlignment.Center)
-		for i, bundle in Config.ChipBundles do
-			local card = Components.Panel({ Size = UDim2.fromOffset(290, 430), Color = Colors.Panel, StrokeColor = Colors.GoldDark, LayoutOrder = i, Parent = row })
-			-- chip pile grows with the bundle
-			local pile = New("Frame", { Size = UDim2.fromOffset(260, 190), Position = UDim2.fromOffset(15, 20), BackgroundTransparency = 1, Parent = card })
-			local stacks = i + 1
-			for sIdx = 1, stacks do
-				for h = 1, 2 + i do
-					local c = ChipView.Chip(pile, 54, ({ "chips_classic", "chips_onyx", "chips_jade", "chips_plasma" })[(sIdx % 4) + 1], 5 + h * 4)
-					c.Position = UDim2.new(0.5, (sIdx - (stacks + 1) / 2) * 46, 1, -30 - (h - 1) * 9)
-				end
-			end
-			if bundle.Bonus then
-				local b = Util.Label({
-					Text = bundle.Bonus .. " BONUS", Size = UDim2.fromOffset(0, 28), AutomaticSize = Enum.AutomaticSize.X, Position = UDim2.fromOffset(14, 14),
-					BackgroundTransparency = 0, BackgroundColor3 = Colors.Red, TextSize = 13, Font = Fonts.Black, ZIndex = 40, Parent = card,
-				})
-				Util.Round(b)
-				New("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), Parent = b })
-			end
-			Util.Label({ Text = bundle.Name, Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, 226), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 24, Font = Fonts.Black, Parent = card })
-			Util.Label({
-				Text = Config.CurrencyIcon .. " " .. Format.Commas(bundle.Chips), Size = UDim2.new(1, 0, 0, 44), Position = UDim2.fromOffset(0, 262),
-				TextXAlignment = Enum.TextXAlignment.Center, TextSize = 38, Font = Fonts.Black, TextColor3 = Colors.Gold, Parent = card,
-			})
-			Util.Label({ Text = "CHIPS", Size = UDim2.new(1, 0, 0, 20), Position = UDim2.fromOffset(0, 306), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 14, Font = Fonts.Black, TextColor3 = Colors.TextDim, Parent = card })
-			local btn = Components.Button({
-				Text = ROBUX .. " " .. bundle.Robux,
-				Size = UDim2.new(1, -40, 0, 60),
-				Position = UDim2.new(0, 20, 1, -80),
-				Color = Colors.Robux,
-				TextSize = 24,
-				Parent = card,
-				OnClick = function()
-					local res = State.Invoke("PromptBundle", i)
-					if not res or not res.Ok then
-						ctx.Toast.Show(res and res.Error or "Unavailable", "warning")
-					end
-				end,
-			})
-			if bundle.ProductId == 0 then
-				btn.SetEnabled(false)
-			end
-		end
-	end
-
 	renderTab = function(tabId)
 		currentTab = tabId
 		featuredTimer = nil
@@ -472,8 +417,6 @@ function Shop.new(ctx)
 			renderFeatured()
 		elseif tabId == "Exclusive" then
 			renderExclusive()
-		elseif tabId == "Bundles" then
-			renderBundles()
 		else
 			local items = {}
 			for _, item in ShopCatalog.ByCategory[tabId] do
@@ -499,7 +442,6 @@ function Shop.new(ctx)
 	for _, cat in ShopCatalog.Categories do
 		table.insert(tabDefs, { Id = cat.Id, Text = cat.Name, Icon = cat.Icon })
 	end
-	table.insert(tabDefs, { Id = "Bundles", Text = "Chip Bundles", Icon = Config.CurrencyIcon, Color = Colors.Gold })
 	local tabs = Components.Tabs({
 		Parent = frame,
 		Position = UDim2.fromOffset(40, 196),

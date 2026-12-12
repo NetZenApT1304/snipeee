@@ -2,8 +2,9 @@
 	ShopService
 	- Chip purchases of cosmetics (with the daily featured discount)
 	- Equipping owned cosmetics
-	- Robux: chip bundles and Robux-exclusive cosmetics, both sold as
-	  Developer Products and granted in ProcessReceipt (idempotent).
+	- Robux: ONLY cosmetic exclusives (card backs / felts), sold as Developer
+	  Products and granted in ProcessReceipt (idempotent). Chips are never
+	  sold for Robux and Robux purchases never grant chips.
 ]]
 
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -85,27 +86,6 @@ function ShopService.PromptExclusive(player: Player, itemId: string)
 	return { Ok = true, Prompted = true }
 end
 
-function ShopService.PromptBundle(player: Player, index: number)
-	local bundle = Config.ChipBundles[tonumber(index) or 0]
-	if not bundle then
-		return { Ok = false, Error = "Bundle not found." }
-	end
-	if bundle.ProductId == 0 then
-		return { Ok = false, Error = "This bundle isn't on sale yet." }
-	end
-	MarketplaceService:PromptProductPurchase(player, bundle.ProductId)
-	return { Ok = true, Prompted = true }
-end
-
-local function bundleFor(productId: number)
-	for _, b in Config.ChipBundles do
-		if b.ProductId ~= 0 and b.ProductId == productId then
-			return b
-		end
-	end
-	return nil
-end
-
 local function processReceipt(receipt)
 	local player = Players:GetPlayerByUserId(receipt.PlayerId)
 	if not player then
@@ -119,16 +99,12 @@ local function processReceipt(receipt)
 		return Enum.ProductPurchaseDecision.PurchaseGranted
 	end
 
-	local bundle = bundleFor(receipt.ProductId)
 	local exclusive = ShopCatalog.GetByProductId(receipt.ProductId)
-	if bundle then
-		PlayerData.AddChips(player, bundle.Chips, "robux bundle")
-		PlayerData.Notify(player, string.format("+%s chips! Thanks for your support.", Format.Commas(bundle.Chips)), "success")
-	elseif exclusive then
+	if exclusive then
 		if data.Owned[exclusive.Id] then
-			-- Already owned (bought twice somehow) - compensate with chips.
-			PlayerData.AddChips(player, exclusive.RobuxPrice * 200, "duplicate exclusive")
-			PlayerData.Notify(player, "You already owned that, so we added chips instead.", "info")
+			-- Already owned (prompt is blocked for owned items, so this is a rare race).
+			-- Never compensate with chips: Robux must not turn into chips.
+			PlayerData.Notify(player, "You already own " .. exclusive.Name .. ".", "info")
 		else
 			data.Owned[exclusive.Id] = true
 			data.Equipped[exclusive.Category] = exclusive.Id
