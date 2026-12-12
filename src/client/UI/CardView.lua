@@ -261,8 +261,9 @@ function CardView:SetCard(id: number?)
 	self.SuitLabel.Text = s
 	self.CornerLabel.Text = r .. s
 	if rank >= 11 and rank <= 13 then
-		local crowns = { [11] = "♞", [12] = "♛", [13] = "♚" }
-		self.CenterLabel.Text = crowns[rank]
+		-- Face cards show their rank letter: chess-piece glyphs such as the
+		-- knight are missing from Roblox fonts and render as a crossed-out box.
+		self.CenterLabel.Text = r
 	else
 		self.CenterLabel.Text = s
 	end
