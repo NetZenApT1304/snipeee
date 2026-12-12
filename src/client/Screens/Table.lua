@@ -662,25 +662,27 @@ function TableScreen.new(ctx)
 	-- Only show the bar when it has something in it (otherwise it is an empty dark box,
 	-- e.g. during showdown or before the first table state arrives).
 	bar.Visible = false
-	local function refreshBar()
+	local function syncBarVisible()
 		bar.Visible = actionArea.Visible or preArea.Visible or sitArea.Visible or idleLabel.Text ~= ""
 	end
 	for _, inst in { actionArea, preArea, sitArea } do
-		inst:GetPropertyChangedSignal("Visible"):Connect(refreshBar)
+		inst:GetPropertyChangedSignal("Visible"):Connect(syncBarVisible)
 	end
-	idleLabel:GetPropertyChangedSignal("Text"):Connect(refreshBar)
+	idleLabel:GetPropertyChangedSignal("Text"):Connect(syncBarVisible)
 
 	-- raise controls row
 	local raiseAmount = 0
 	local legal = nil
+	local bigBlind = 1
 	local amountBox = New("TextBox", {
-		Size = UDim2.fromOffset(120, 36), Position = UDim2.new(1, -14, 0, 12), AnchorPoint = Vector2.new(1, 0), BackgroundColor3 = Color3.fromRGB(6, 8, 14),
+		Size = UDim2.fromOffset(160, 36), Position = UDim2.new(1, -56, 0, 10), AnchorPoint = Vector2.new(1, 0), BackgroundColor3 = Color3.fromRGB(6, 8, 14),
 		Text = "0", TextColor3 = Colors.Gold, TextSize = 18, Font = Fonts.Black, ClearTextOnFocus = true, ZIndex = 64, Parent = actionArea,
 	})
 	Util.Corner(8, amountBox)
 	Util.Stroke(Colors.GoldDark, 1.5, 0.2, amountBox)
 	local sliderTrack, slider
 	local raiseBtn, callBtn
+	local doRaise
 	local confirmAllIn = false
 
 	local function setRaise(v, fromSlider)
@@ -702,14 +704,32 @@ function TableScreen.new(ctx)
 			raiseBtn.SetColor(Colors.Orange)
 		end
 	end
+	-- full-width slider; Curve gives finer control over small raises, the end snaps to all in
 	sliderTrack, slider = Components.Slider({
-		Size = UDim2.fromOffset(150, 14), Position = UDim2.new(1, -150, 0, 23), AnchorPoint = Vector2.new(1, 0), Min = 0, Max = 100, Step = 1, Color = Colors.Orange, ZIndex = 64, Parent = actionArea,
+		Size = UDim2.new(1, -40, 0, 10), Position = UDim2.fromOffset(20, 58), Min = 0, Max = 100, Step = 1, Curve = 2, Color = Colors.Orange, ZIndex = 64, Parent = actionArea,
 		OnChanged = function(v)
 			setRaise(v, true)
 		end,
 	})
-	local _st = sliderTrack
-	local presetRow = New("Frame", { Size = UDim2.fromOffset(280, 36), Position = UDim2.fromOffset(14, 12), BackgroundTransparency = 1, ZIndex = 64, Parent = actionArea })
+	-- -/+ buttons either side of the amount box nudge by one big blind
+	local function nudgeButton(text, x, dir)
+		local b = New("TextButton", {
+			Size = UDim2.fromOffset(36, 36), Position = UDim2.new(1, x, 0, 10), AnchorPoint = Vector2.new(1, 0), BackgroundColor3 = Colors.Panel3,
+			Text = text, TextColor3 = Colors.Text, TextSize = 22, Font = Fonts.Black, AutoButtonColor = true, ZIndex = 65, Parent = actionArea,
+		})
+		Util.Corner(8, b)
+		b.Activated:Connect(function()
+			if not legal then
+				return
+			end
+			Sound.Play("Click")
+			setRaise(raiseAmount + dir * bigBlind)
+		end)
+		return b
+	end
+	local minusBtn = nudgeButton("−", -220, -1)
+	local plusBtn = nudgeButton("+", -14, 1)
+	local presetRow = New("Frame", { Size = UDim2.fromOffset(300, 36), Position = UDim2.fromOffset(14, 10), BackgroundTransparency = 1, ZIndex = 64, Parent = actionArea })
 	Util.List(Enum.FillDirection.Horizontal, 6, presetRow)
 	local presets = { { "MIN", 0 }, { "½", 0.5 }, { "¾", 0.75 }, { "POT", 1 }, { "MAX", -1 } }
 	for i, p in presets do
@@ -752,13 +772,13 @@ function TableScreen.new(ctx)
 	end
 
 	local _fold = Components.Button({
-		Text = "FOLD", Size = UDim2.fromOffset(150, 72), Position = UDim2.fromOffset(14, 62), Color = Colors.Red, TextSize = 22, ZIndex = 64, Parent = actionArea,
+		Text = "FOLD", Size = UDim2.fromOffset(150, 58), Position = UDim2.fromOffset(14, 82), Color = Colors.Red, TextSize = 22, ZIndex = 64, Parent = actionArea,
 		OnClick = function()
 			send("fold")
 		end,
 	})
 	callBtn = Components.Button({
-		Text = "CHECK", Size = UDim2.fromOffset(200, 72), Position = UDim2.fromOffset(174, 62), Color = Colors.Blue, TextSize = 22, ZIndex = 64, Parent = actionArea,
+		Text = "CHECK", Size = UDim2.fromOffset(200, 58), Position = UDim2.fromOffset(174, 82), Color = Colors.Blue, TextSize = 22, ZIndex = 64, Parent = actionArea,
 		OnClick = function()
 			if not legal then
 				return
@@ -766,21 +786,24 @@ function TableScreen.new(ctx)
 			send(legal.CanCheck and "check" or "call")
 		end,
 	})
+	function doRaise()
+		if not legal or not legal.CanRaise then
+			return
+		end
+		if raiseAmount >= legal.MaxRaiseTo and State.Setting("ConfirmAllIn") and not confirmAllIn then
+			confirmAllIn = true
+			raiseBtn.SetText("CONFIRM ALL IN?")
+			return
+		end
+		send("raise", raiseAmount)
+	end
 	raiseBtn = Components.Button({
-		Text = "RAISE", Size = UDim2.fromOffset(200, 72), Position = UDim2.fromOffset(384, 62), Color = Colors.Orange, TextSize = 20, ZIndex = 64, Parent = actionArea,
+		Text = "RAISE", Size = UDim2.fromOffset(200, 58), Position = UDim2.fromOffset(384, 82), Color = Colors.Orange, TextSize = 20, ZIndex = 64, Parent = actionArea,
 		OnClick = function()
-			if not legal or not legal.CanRaise then
-				return
-			end
-			if raiseAmount >= legal.MaxRaiseTo and State.Setting("ConfirmAllIn") and not confirmAllIn then
-				confirmAllIn = true
-				raiseBtn.SetText("CONFIRM ALL IN?")
-				return
-			end
-			send("raise", raiseAmount)
+			doRaise()
 		end,
 	})
-	local raiseControls = { presetRow, sliderTrack, amountBox }
+	local raiseControls = { presetRow, sliderTrack, amountBox, minusBtn, plusBtn }
 
 	-- pre-action toggles
 	Util.Label({ Text = "PRE-ACTION", Size = UDim2.fromOffset(200, 18), Position = UDim2.fromOffset(16, 12), TextSize = 12, Font = Fonts.Black, TextColor3 = Colors.TextMuted, ZIndex = 64, Parent = preArea })
@@ -952,6 +975,7 @@ function TableScreen.new(ctx)
 			end
 			raiseBtn.SetVisible(legal.CanRaise)
 			if legal.CanRaise then
+				bigBlind = math.max(1, state.BigBlind or 1)
 				slider.SetRange(legal.MinRaiseTo, legal.MaxRaiseTo, math.max(1, state.SmallBlind))
 				setRaise(legal.MinRaiseTo)
 			end
@@ -1004,7 +1028,11 @@ function TableScreen.new(ctx)
 		elseif input.KeyCode == Enum.KeyCode.C then
 			send(legal.CanCheck and "check" or "call")
 		elseif input.KeyCode == Enum.KeyCode.R and legal.CanRaise then
-			send("raise", raiseAmount)
+			doRaise()
+		elseif (input.KeyCode == Enum.KeyCode.Up or input.KeyCode == Enum.KeyCode.Right) and legal.CanRaise then
+			setRaise(raiseAmount + bigBlind)
+		elseif (input.KeyCode == Enum.KeyCode.Down or input.KeyCode == Enum.KeyCode.Left) and legal.CanRaise then
+			setRaise(raiseAmount - bigBlind)
 		end
 	end)
 

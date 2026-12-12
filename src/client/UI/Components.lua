@@ -359,19 +359,26 @@ end
 	Slider{ Size, Position, Parent, Min, Max, Value, Step, OnChanged, Color }
 	Works with mouse and touch drag.
 ]]
+--[[
+	Slider({ Size, Position, AnchorPoint, Min, Max, Step, Value, Color, ZIndex, Parent,
+	         Curve (>=1: finer control at the low end), OnChanged })
+	The visible rail is thin, but an invisible hit area around it makes the knob easy
+	to grab with a mouse or a finger. Mouse wheel over the slider nudges by one Step.
+]]
 function Components.Slider(props)
 	local min, max = props.Min or 0, props.Max or 100
 	local step = props.Step or 1
+	local curve = math.max(1, props.Curve or 1)
 	local value = props.Value or min
-	local track = New("TextButton", {
+	local color = props.Color or Colors.Gold
+	local z = props.ZIndex or 1
+	local track = New("Frame", {
 		Name = "Slider",
 		Size = props.Size or UDim2.fromOffset(300, 14),
 		Position = props.Position or UDim2.new(),
 		AnchorPoint = props.AnchorPoint or Vector2.zero,
 		BackgroundColor3 = Color3.fromRGB(10, 12, 20),
-		Text = "",
-		AutoButtonColor = false,
-		ZIndex = props.ZIndex or 1,
+		ZIndex = z,
 		Parent = props.Parent,
 	})
 	Util.Round(track)
@@ -379,25 +386,43 @@ function Components.Slider(props)
 	local fill = New("Frame", {
 		Size = UDim2.fromScale(0, 1),
 		BackgroundColor3 = Color3.new(1, 1, 1),
-		ZIndex = track.ZIndex + 1,
+		ZIndex = z + 1,
 		Parent = track,
 	})
 	Util.Round(fill)
-	Util.Gradient({ props.Color or Colors.Gold, Util.Shade(props.Color or Colors.Gold, -0.3) }, 0, fill)
+	Util.Gradient({ color, Util.Shade(color, -0.3) }, 0, fill)
 	local knob = New("Frame", {
 		Size = UDim2.fromOffset(28, 28),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0, 0.5),
 		BackgroundColor3 = Colors.White,
-		ZIndex = track.ZIndex + 2,
+		ZIndex = z + 2,
 		Parent = track,
 	})
 	Util.Round(knob)
-	Util.Stroke(props.Color or Colors.Gold, 3, 0, knob)
+	local knobStroke = Util.Stroke(color, 3, 0, knob)
+	-- generous invisible hit area (extends past the rail and the knob)
+	local hit = New("TextButton", {
+		Name = "Hit",
+		Size = UDim2.new(1, 32, 1, 24),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundTransparency = 1,
+		Text = "",
+		AutoButtonColor = false,
+		ZIndex = z + 3,
+		Parent = track,
+	})
 
 	local api = {}
+	local function alphaOf(v)
+		if max <= min then
+			return 1
+		end
+		return ((v - min) / (max - min)) ^ (1 / curve)
+	end
 	local function render()
-		local alpha = max > min and (value - min) / (max - min) or 1
+		local alpha = alphaOf(value)
 		fill.Size = UDim2.fromScale(alpha, 1)
 		knob.Position = UDim2.fromScale(alpha, 0.5)
 	end
@@ -406,9 +431,10 @@ function Components.Slider(props)
 		if step > 0 and v < max then
 			v = math.clamp(math.floor((v - min) / step + 0.5) * step + min, min, max)
 		end
+		local changed = v ~= value
 		value = v
 		render()
-		if fire and props.OnChanged then
+		if fire and changed and props.OnChanged then
 			props.OnChanged(value)
 		end
 	end
@@ -420,23 +446,48 @@ function Components.Slider(props)
 	function api.Get()
 		return value
 	end
+	function api.Nudge(dir: number, amount: number?)
+		api.Set(value + dir * (amount or step), true)
+	end
 	local dragging = false
 	local function updateFromX(x: number)
 		local abs = track.AbsolutePosition.X
 		local width = track.AbsoluteSize.X
 		local alpha = math.clamp((x - abs) / math.max(1, width), 0, 1)
-		-- Snap to max near the end so "all in" is easy to reach.
-		if alpha > 0.985 then
+		-- Snap to the ends so "min" and "all in" are easy to hit.
+		if alpha > 0.98 then
 			api.Set(max, true)
+		elseif alpha < 0.01 then
+			api.Set(min, true)
 		else
-			api.Set(min + (max - min) * alpha, true)
+			api.Set(min + (max - min) * alpha ^ curve, true)
 		end
 	end
-	track.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+	local function setGrab(on)
+		Tween(knob, 0.1, { Size = on and UDim2.fromOffset(34, 34) or UDim2.fromOffset(28, 28) })
+		Tween(knobStroke, 0.1, { Thickness = on and 4 or 3 })
+	end
+	hit.InputBegan:Connect(function(input)
+		local t = input.UserInputType
+		if t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch then
 			dragging = true
 			updateFromX(input.Position.X)
-			Tween(knob, 0.1, { Size = UDim2.fromOffset(34, 34) })
+			setGrab(true)
+		end
+	end)
+	hit.MouseEnter:Connect(function()
+		if not dragging then
+			Tween(knob, 0.1, { Size = UDim2.fromOffset(31, 31) })
+		end
+	end)
+	hit.MouseLeave:Connect(function()
+		if not dragging then
+			Tween(knob, 0.1, { Size = UDim2.fromOffset(28, 28) })
+		end
+	end)
+	hit.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseWheel then
+			api.Nudge(input.Position.Z > 0 and 1 or -1)
 		end
 	end)
 	UserInputService.InputChanged:Connect(function(input)
@@ -447,7 +498,7 @@ function Components.Slider(props)
 	UserInputService.InputEnded:Connect(function(input)
 		if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
 			dragging = false
-			Tween(knob, 0.1, { Size = UDim2.fromOffset(28, 28) })
+			setGrab(false)
 		end
 	end)
 	render()
