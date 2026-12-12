@@ -111,38 +111,90 @@ function Shop.new(ctx)
 	end
 
 	-- Detail modal -----------------------------------------------------------------------
-	local function openDetail(item)
+	local BLURBS = {
+		CardBack = "The back of every card you're dealt. Everyone at the table sees it.",
+		Felt = "Your table colour. Applies to every table you sit at.",
+		ChipSet = "The chips you bet with. Stacks and pots use your set.",
+		Frame = "A ring around your avatar at the table and on the leaderboard.",
+		Title = "A tag shown under your name at the table.",
+		Emote = "Quick reactions you can pop at the table. Own them all - no equipping needed.",
+		WinEffect = "Celebration effect that plays when you scoop a pot.",
+	}
+	local TAB_ICONS = { CardBack = "🃏", Felt = "🟩", ChipSet = "🔴", Frame = "🖼️", Title = "🏷️", Emote = "😄", WinEffect = "✨" }
+	local openDetail
+	function openDetail(item)
 		local rarity = ShopCatalog.Rarities[item.Rarity]
-		local modal = Components.Modal(ctx.Layers.Overlay, {
-			Size = Vector2.new(820, 500),
-			Accent = item.Exclusive and Colors.Robux or rarity.Color,
-		})
-		local body = modal.Body
 		local accent = item.Exclusive and Colors.Robux or rarity.Color
-		local stage = New("Frame", {
-			Size = UDim2.fromOffset(340, 420),
-			BackgroundColor3 = Color3.new(1, 1, 1),
-			ClipsDescendants = true,
-			ZIndex = 210,
-			Parent = body,
-		})
-		Util.Corner(18, stage)
-		Util.Gradient({ Util.Shade(accent, -0.45), Util.Shade(accent, -0.85) }, 90, stage)
-		Util.Stroke(accent, 2, 0.4, stage)
-		local glow = New("Frame", {
-			Size = UDim2.fromOffset(360, 360), Position = UDim2.fromScale(0.5, 0.48), AnchorPoint = Vector2.new(0.5, 0.5),
-			BackgroundColor3 = accent, BackgroundTransparency = 0.8, ZIndex = 210, Parent = stage,
-		})
-		Util.Round(glow)
-		local floor = New("Frame", {
-			Size = UDim2.new(1, 0, 0.3, 0), Position = UDim2.fromScale(0, 0.7), BackgroundColor3 = Color3.new(0, 0, 0),
-			BackgroundTransparency = 0.5, BorderSizePixel = 0, ZIndex = 210, Parent = stage,
-		})
-		Util.Gradient({ Color3.new(0, 0, 0), Color3.new(0, 0, 0) }, 90, floor, NumberSequence.new(1, 0.3))
-		local pv = Previews.Render(stage, item, Vector2.new(300, 300), 211)
-		pv.Position = UDim2.fromOffset(20, 50)
+		local modal = Components.Modal(ctx.Layers.Overlay, { Size = Vector2.new(980, 520), Accent = accent })
+		local body = modal.Body
 
-		local right = New("Frame", { Size = UDim2.new(1, -370, 1, 0), Position = UDim2.fromOffset(370, 0), BackgroundTransparency = 1, ZIndex = 210, Parent = body })
+		-- Showcase stage ---------------------------------------------------------------------
+		local stage = New("Frame", { Size = UDim2.fromOffset(420, 480), BackgroundColor3 = Color3.new(1, 1, 1), ClipsDescendants = true, ZIndex = 210, Parent = body })
+		Util.Corner(18, stage)
+		Util.Gradient({ Util.Shade(accent, -0.4), Util.Shade(accent, -0.86) }, 90, stage)
+		Util.Stroke(accent, 2, 0.35, stage)
+		for i = 0, 5 do
+			local ray = New("Frame", {
+				Size = UDim2.fromOffset(26, 640), Position = UDim2.fromOffset(210, 250), AnchorPoint = Vector2.new(0.5, 0.5), Rotation = i * 30,
+				BackgroundColor3 = accent, BackgroundTransparency = 0.9, BorderSizePixel = 0, ZIndex = 210, Parent = stage,
+			})
+			Util.Gradient({ Colors.White, Colors.White }, 90, ray, NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.2), NumberSequenceKeypoint.new(1, 1) }))
+		end
+		for _, size in { 380, 290, 200 } do
+			local g = New("Frame", {
+				Size = UDim2.fromOffset(size, size), Position = UDim2.fromOffset(210, 250), AnchorPoint = Vector2.new(0.5, 0.5),
+				BackgroundColor3 = accent, BackgroundTransparency = 0.9, ZIndex = 210, Parent = stage,
+			})
+			Util.Round(g)
+		end
+		local floor = New("Frame", {
+			Size = UDim2.new(1, 0, 0, 150), Position = UDim2.new(0, 0, 1, -150), BackgroundColor3 = Color3.new(0, 0, 0),
+			BackgroundTransparency = 0.45, BorderSizePixel = 0, ZIndex = 210, Parent = stage,
+		})
+		Util.Gradient({ Color3.new(0, 0, 0), Color3.new(0, 0, 0) }, 90, floor, NumberSequence.new(1, 0.2))
+		local pv = Previews.Render(stage, item, Vector2.new(340, 320), 211)
+		pv.Position = UDim2.fromOffset(40, 84)
+		-- rarity stars at the top of the stage
+		local stars = ""
+		for i = 1, 5 do
+			stars ..= (i <= rarity.Order) and "★" or "☆"
+		end
+		local starLabel = Util.Label({
+			Text = stars, Size = UDim2.new(1, 0, 0, 28), Position = UDim2.fromOffset(0, 22), TextXAlignment = Enum.TextXAlignment.Center,
+			TextSize = 24, Font = Fonts.Black, TextColor3 = rarity.Color, ZIndex = 214, Parent = stage,
+		})
+		New("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = 1.5, Transparency = 0.5, Parent = starLabel })
+		Util.Label({
+			Text = string.upper(item.Rarity), Size = UDim2.new(1, 0, 0, 16), Position = UDim2.fromOffset(0, 52), TextXAlignment = Enum.TextXAlignment.Center,
+			TextSize = 13, Font = Fonts.Black, TextColor3 = Util.Shade(rarity.Color, 0.35), ZIndex = 214, Parent = stage,
+		})
+
+		-- browse the rest of the category without closing
+		local siblings = ShopCatalog.ByCategory[item.Category] or { item }
+		local index = table.find(siblings, item) or 1
+		if #siblings > 1 then
+			for _, dir in { -1, 1 } do
+				Components.IconButton({
+					Icon = dir < 0 and "‹" or "›", Size = UDim2.fromOffset(44, 44), Position = UDim2.new(dir < 0 and 0 or 1, dir < 0 and 12 or -12, 0, 230),
+					AnchorPoint = Vector2.new(dir < 0 and 0 or 1, 0), Color = Color3.fromRGB(14, 16, 26), TextSize = 30, Corner = 22, ZIndex = 215, Parent = stage,
+					OnClick = function()
+						local nextItem = siblings[(index - 1 + dir) % #siblings + 1]
+						modal.Close()
+						task.wait(0.12)
+						openDetail(nextItem)
+					end,
+				})
+			end
+			local counter = Util.Label({
+				Text = index .. " / " .. #siblings, Size = UDim2.fromOffset(80, 26), Position = UDim2.new(0.5, 0, 1, -16), AnchorPoint = Vector2.new(0.5, 1),
+				BackgroundTransparency = 0.4, BackgroundColor3 = Color3.new(0, 0, 0), TextXAlignment = Enum.TextXAlignment.Center,
+				TextSize = 13, Font = Fonts.Black, TextColor3 = Colors.TextDim, ZIndex = 215, Parent = stage,
+			})
+			Util.Round(counter)
+		end
+
+		-- Info column ------------------------------------------------------------------------
+		local right = New("Frame", { Size = UDim2.new(1, -450, 1, 0), Position = UDim2.fromOffset(450, 0), BackgroundTransparency = 1, ZIndex = 210, Parent = body })
 		local chipRow = New("Frame", { Size = UDim2.new(1, -60, 0, 28), BackgroundTransparency = 1, ZIndex = 210, Parent = right })
 		Util.List(Enum.FillDirection.Horizontal, 8, chipRow)
 		local function chip(text, color, order)
@@ -156,68 +208,95 @@ function Shop.new(ctx)
 			New("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), Parent = l })
 		end
 		chip(string.upper(item.Rarity), rarity.Color, 1)
-		for _, c in ShopCatalog.Categories do
-			if c.Id == item.Category then
-				chip(string.upper(c.Name), Colors.TextDim, 2)
-			end
-		end
+		chip((TAB_ICONS[item.Category] or "") .. " " .. string.upper(CATEGORY_NAMES_DETAIL[item.Category] or item.Category), Colors.TextDim, 2)
 		if item.Exclusive then
 			chip("💎 EXCLUSIVE", Colors.Robux, 3)
 		end
-		Util.Label({ Text = item.Name, Size = UDim2.new(1, 0, 0, 50), Position = UDim2.fromOffset(0, 40), TextSize = 40, Font = Fonts.Black, ZIndex = 210, Parent = right })
+		Util.Label({ Text = item.Name, Size = UDim2.new(1, 0, 0, 50), Position = UDim2.fromOffset(0, 42), TextSize = 42, Font = Fonts.Black, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 210, Parent = right })
 		Util.Label({
-			Text = item.Description, Size = UDim2.new(1, 0, 0, 80), Position = UDim2.fromOffset(0, 98),
+			Text = item.Description, Size = UDim2.new(1, 0, 0, 48), Position = UDim2.fromOffset(0, 96),
 			TextSize = 18, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Font = Fonts.Medium,
 			TextColor3 = Colors.TextDim, ZIndex = 210, Parent = right,
 		})
-		if table.find(featuredList(), item.Id) then
-			Util.Label({
-				Text = string.format('🔥 FEATURED DEAL  <s><font color="#8A90A8">%s %s</font></s>', Config.CurrencyIcon, Format.Commas(item.Price)),
-				RichText = true, Size = UDim2.new(1, 0, 0, 24), Position = UDim2.fromOffset(0, 188),
-				TextSize = 17, Font = Fonts.Black, TextColor3 = Colors.Orange, ZIndex = 210, Parent = right,
-			})
-		end
-		-- info rows
-		local priceLabel, price = priceText(item)
-		local infoBox = New("Frame", {
-			Size = UDim2.new(1, 0, 0, 132), Position = UDim2.new(0, 0, 1, -240), BackgroundColor3 = Color3.fromRGB(12, 14, 24),
-			BackgroundTransparency = 0.2, ZIndex = 210, Parent = right,
+		-- where it shows up
+		local where = New("Frame", { Size = UDim2.new(1, 0, 0, 40), Position = UDim2.fromOffset(0, 150), BackgroundColor3 = Color3.fromRGB(12, 14, 24), BackgroundTransparency = 0.3, ZIndex = 210, Parent = right })
+		Util.Corner(10, where)
+		Util.Label({ Text = "👁", Size = UDim2.fromOffset(40, 40), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 16, ZIndex = 211, Parent = where })
+		Util.Label({
+			Text = BLURBS[item.Category] or "", Size = UDim2.new(1, -52, 1, 0), Position = UDim2.fromOffset(40, 0), TextSize = 13, Font = Fonts.Bold,
+			TextColor3 = Colors.TextMuted, TextWrapped = true, ZIndex = 211, Parent = where,
 		})
-		Util.Corner(12, infoBox)
-		Util.Stroke(Colors.Stroke, 1.5, 0.5, infoBox)
-		New("UIPadding", { PaddingLeft = UDim.new(0, 16), PaddingRight = UDim.new(0, 16), PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10), Parent = infoBox })
-		Util.List(Enum.FillDirection.Vertical, 0, infoBox)
-		local function infoRow(order, key, value, color)
-			local row = New("Frame", { Size = UDim2.new(1, 0, 0, 28), BackgroundTransparency = 1, LayoutOrder = order, ZIndex = 210, Parent = infoBox })
-			Util.Label({ Text = key, Size = UDim2.fromScale(0.5, 1), TextSize = 15, Font = Fonts.Bold, TextColor3 = Colors.TextMuted, ZIndex = 211, Parent = row })
-			Util.Label({
-				Text = value, Size = UDim2.fromScale(0.5, 1), Position = UDim2.fromScale(0.5, 0), TextXAlignment = Enum.TextXAlignment.Right,
-				TextSize = 15, Font = Fonts.Black, TextColor3 = color or Colors.Text, ZIndex = 211, Parent = row,
+
+		-- Price panel ------------------------------------------------------------------------
+		local priceLabel, price = priceText(item)
+		local st = itemState(item)
+		local owned = st == "equipped" or st == "equip" or st == "owned"
+		local featured = table.find(featuredList(), item.Id) ~= nil
+		local have = State.Data and State.Data.Chips or 0
+		local pricePanel = New("Frame", {
+			Size = UDim2.new(1, 0, 0, 128), Position = UDim2.fromOffset(0, 206), BackgroundColor3 = Color3.fromRGB(12, 14, 24), BackgroundTransparency = 0.15, ZIndex = 210, Parent = right,
+		})
+		Util.Corner(14, pricePanel)
+		Util.Stroke(owned and Colors.Green or accent, 1.5, 0.45, pricePanel)
+		local function small(text, x, y, color, align)
+			return Util.Label({
+				Text = text, RichText = true, Size = UDim2.fromOffset(240, 16), Position = UDim2.new(align and 1 or 0, x, 0, y), AnchorPoint = Vector2.new(align and 1 or 0, 0),
+				TextXAlignment = align or Enum.TextXAlignment.Left, TextSize = 12, Font = Fonts.Black, TextColor3 = color or Colors.TextMuted, ZIndex = 211, Parent = pricePanel,
 			})
 		end
-		local owners = { equipped = "Equipped", equip = "Owned", owned = "Owned", buy = "Not owned", robux = "Not owned" }
-		local stNow = itemState(item)
-		infoRow(1, "Status", owners[stNow] or "", (stNow == "buy" or stNow == "robux") and Colors.TextDim or Colors.Green)
-		infoRow(2, "Rarity", item.Rarity, rarity.Color)
-		if item.Exclusive then
-			infoRow(3, "Paid with", "Robux only", Colors.Robux)
-			infoRow(4, "Rotation", "Always available")
-		elseif stNow == "buy" then
-			local have = State.Data and State.Data.Chips or 0
-			infoRow(3, "Your chips", Config.CurrencyIcon .. " " .. Format.Commas(have))
-			local after = have - (price or 0)
-			infoRow(4, "After purchase", after >= 0 and (Config.CurrencyIcon .. " " .. Format.Commas(after)) or "Not enough", after >= 0 and Colors.GoldLight or Colors.Red)
+		if owned then
+			small("IN YOUR COLLECTION", 18, 18)
+			Util.Label({ Text = "✔ " .. (st == "equipped" and "Equipped" or "Owned"), Size = UDim2.fromOffset(300, 44), Position = UDim2.fromOffset(16, 38), TextSize = 36, Font = Fonts.Black, TextColor3 = Colors.Green, ZIndex = 211, Parent = pricePanel })
+			small(st == "equipped" and "In use right now. Pick another item to swap it out." or (st == "owned" and "Always available to use at the table." or "Equip it any time. Switching is free."),
+				18, 92, Colors.TextMuted).Size = UDim2.new(1, -36, 0, 16)
+		elseif item.Exclusive then
+			small("ROBUX EXCLUSIVE", 18, 18, Colors.Robux)
+			Util.Label({ Text = priceLabel, Size = UDim2.fromOffset(300, 44), Position = UDim2.fromOffset(16, 38), TextSize = 40, Font = Fonts.Black, TextColor3 = Colors.Robux, ZIndex = 211, Parent = pricePanel })
+			small("Cosmetic only  •  never gives chips  •  never rotates out", 18, 92, Colors.TextMuted).Size = UDim2.new(1, -36, 0, 16)
 		else
-			infoRow(3, "Category", CATEGORY_NAMES_DETAIL[item.Category] or item.Category)
-			infoRow(4, "Equip", "Any time from the shop")
+			small(featured and "🔥 FEATURED DEAL" or "PRICE", 18, 18, featured and Colors.Orange or nil)
+			Util.Label({ Text = priceLabel, Size = UDim2.fromOffset(300, 44), Position = UDim2.fromOffset(16, 38), TextSize = 40, Font = Fonts.Black, TextColor3 = Colors.Gold, ZIndex = 211, Parent = pricePanel })
+			if featured then
+				small(string.format("<s>%s %s</s>   SAVE %s", Config.CurrencyIcon, Format.Commas(item.Price), Format.Commas(item.Price - (price or item.Price))), 18, 84, Colors.TextMuted)
+			end
+			-- affordability on the right
+			local afford = have >= (price or 0)
+			small("YOUR CHIPS", -18, 18, nil, Enum.TextXAlignment.Right)
+			Util.Label({
+				Text = Config.CurrencyIcon .. " " .. Format.Commas(have), Size = UDim2.fromOffset(200, 24), Position = UDim2.new(1, -18, 0, 36), AnchorPoint = Vector2.new(1, 0),
+				TextXAlignment = Enum.TextXAlignment.Right, TextSize = 20, Font = Fonts.Black, TextColor3 = afford and Colors.Text or Colors.Red, ZIndex = 211, Parent = pricePanel,
+			})
+			small(afford and string.format("%s %s left after", Config.CurrencyIcon, Format.Commas(have - (price or 0))) or string.format("Need %s more", Format.Commas((price or 0) - have)),
+				-18, 64, afford and Colors.TextDim or Colors.Red, Enum.TextXAlignment.Right)
+			local _, bar = Components.ProgressBar({
+				Size = UDim2.new(1, -36, 0, 8), Position = UDim2.new(0, 18, 1, -20), Colors = afford and { Colors.Green, Colors.Cyan } or { Colors.Orange, Colors.Red },
+				ZIndex = 211, Parent = pricePanel,
+			})
+			bar.Set(math.clamp(have / math.max(1, price or 1), 0, 1))
 		end
-		local st = itemState(item)
+
+		-- collection progress for this category
+		local list = ShopCatalog.ByCategory[item.Category] or {}
+		local got = 0
+		for _, it in list do
+			if State.Data and State.Data.Owned[it.Id] then
+				got += 1
+			end
+		end
+		Util.Label({
+			Text = string.format('%s collected  <font color="#%s">%d / %d</font>', CATEGORY_NAMES_DETAIL[item.Category] or "Items", Util.Hex(Colors.Text), got, #list),
+			RichText = true, Size = UDim2.new(1, 0, 0, 18), Position = UDim2.fromOffset(0, 348), TextSize = 13, Font = Fonts.Bold, TextColor3 = Colors.TextMuted, ZIndex = 210, Parent = right,
+		})
+		local _, colBar = Components.ProgressBar({ Size = UDim2.new(1, 0, 0, 6), Position = UDim2.fromOffset(0, 372), Colors = { accent, Util.Shade(accent, 0.3) }, ZIndex = 210, Parent = right })
+		colBar.Set(got / math.max(1, #list))
+
+		-- Action -----------------------------------------------------------------------------
 		local confirming = false
 		local action
 		action = Components.Button({
 			Text = "",
 			Size = UDim2.new(1, 0, 0, 70),
-			Position = UDim2.new(0, 0, 1, -76),
+			Position = UDim2.new(0, 0, 1, -74),
 			TextSize = 24,
 			ZIndex = 212,
 			Parent = right,
@@ -244,6 +323,10 @@ function Shop.new(ctx)
 				end
 			end,
 		})
+		local note = Util.Label({
+			Text = "", Size = UDim2.new(1, 0, 0, 18), Position = UDim2.new(0, 0, 1, -98), TextXAlignment = Enum.TextXAlignment.Center,
+			TextSize = 13, Font = Fonts.Bold, TextColor3 = Colors.TextMuted, ZIndex = 210, Parent = right,
+		})
 		if st == "equipped" then
 			action.SetText("✔ EQUIPPED")
 			action.SetColor(Colors.GreenDark)
@@ -259,33 +342,20 @@ function Shop.new(ctx)
 			action.SetText("BUY FOR " .. priceLabel)
 			action.SetColor(Colors.Robux)
 			if item.ProductId == 0 then
-				Util.Label({ Text = "Coming soon - not on sale yet.", Size = UDim2.new(1, 0, 0, 20), Position = UDim2.new(0, 0, 1, -100), TextSize = 14, Font = Fonts.Medium, TextColor3 = Colors.TextMuted, ZIndex = 210, Parent = right })
+				action.SetText(priceLabel .. "  •  COMING SOON")
+				action.SetEnabled(false)
+				note.Text = "This exclusive isn't on sale yet."
 			end
 		else
 			action.SetText("BUY  " .. priceLabel)
-			local affordable = State.Data and State.Data.Chips >= (price or 0)
+			local affordable = have >= (price or 0)
 			action.SetColor(affordable and Colors.Gold or Colors.Panel3)
-			if not affordable then
-				Util.Label({
-					Text = string.format("You need %s more chips.", Format.Commas((price or 0) - (State.Data and State.Data.Chips or 0))),
-					Size = UDim2.new(1, 0, 0, 20), Position = UDim2.new(0, 0, 1, -100), TextSize = 14, Font = Fonts.Bold,
-					TextColor3 = Colors.Red, ZIndex = 210, Parent = right,
-				})
-			end
+			note.Text = affordable and "You'll be asked to confirm." or "Play some hands or claim your daily reward to earn chips."
+			note.TextColor3 = affordable and Colors.TextMuted or Colors.Orange
 		end
 	end
 
 	-- Item card ----------------------------------------------------------------------------
-	local BLURBS = {
-		CardBack = "The back of every card you're dealt. Everyone at the table sees it.",
-		Felt = "Your table colour. Applies to every table you sit at.",
-		ChipSet = "The chips you bet with. Stacks and pots use your set.",
-		Frame = "A ring around your avatar at the table and on the leaderboard.",
-		Title = "A tag shown under your name at the table.",
-		Emote = "Quick reactions you can pop at the table. Own them all - no equipping needed.",
-		WinEffect = "Celebration effect that plays when you scoop a pot.",
-	}
-	local TAB_ICONS = { CardBack = "🃏", Felt = "🟩", ChipSet = "🔴", Frame = "🖼️", Title = "🏷️", Emote = "😄", WinEffect = "✨" }
 	local CATEGORY_NAMES = {}
 	for _, c in ShopCatalog.Categories do
 		CATEGORY_NAMES[c.Id] = c.Name:gsub("s$", "")
