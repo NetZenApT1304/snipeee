@@ -8004,11 +8004,11 @@ local SLOTS = {
 -- where opponents' hole cards sit relative to their seat
 local CARD_OFFSET = {
 	Vector2.new(0, -160),
-	Vector2.new(0, -70),
-	Vector2.new(0, 72),
-	Vector2.new(0, 74),
-	Vector2.new(0, 72),
-	Vector2.new(0, -70),
+	Vector2.new(0, -94), -- above the panel
+	Vector2.new(0, 88), -- below
+	Vector2.new(178, 0), -- beside the top seat, clear of its bet and the pot
+	Vector2.new(0, 88),
+	Vector2.new(0, -94),
 }
 local MY_CARDS = Vector2.new(800, 636)
 local COMMUNITY_SIZE = Vector2.new(92, 128)
@@ -8092,10 +8092,27 @@ function TableScreen.new(ctx)
 			BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.5, ZIndex = 1, Parent = feltHolder,
 		})
 		Util.Round(shadow)
+		-- lighting: a soft pool of light in the middle and darker edges (vignette)
+		local spot = New("Frame", {
+			Size = UDim2.fromScale(0.62, 0.58), Position = UDim2.fromScale(0.5, 0.48), AnchorPoint = Vector2.new(0.5, 0.5),
+			BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.94, ZIndex = 3, Parent = felt,
+		})
+		Util.Round(spot)
+		for _, rot in { 90, 0 } do
+			local edge = rot == 90 and 0.22 or 0.14
+			local veil = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), ZIndex = 3, Parent = felt })
+			Util.Round(veil)
+			Util.Gradient({ Color3.new(0, 0, 0), Color3.new(0, 0, 0) }, rot, veil, NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.45),
+				NumberSequenceKeypoint.new(edge, 1),
+				NumberSequenceKeypoint.new(1 - edge, 1),
+				NumberSequenceKeypoint.new(1, 0.45),
+			}))
+		end
 		feltCenterText = Util.Label({
-			Text = Config.GameName, Size = UDim2.fromOffset(600, 60), Position = UDim2.fromScale(0.5, 0.62), AnchorPoint = Vector2.new(0.5, 0.5),
-			TextXAlignment = Enum.TextXAlignment.Center, TextSize = 52, Font = Fonts.Black, TextColor3 = Color3.new(1, 1, 1),
-			TextTransparency = 0.88, ZIndex = 4, Parent = felt,
+			Text = Config.GameName, Size = UDim2.fromOffset(600, 50), Position = UDim2.fromScale(0.5, 0.68), AnchorPoint = Vector2.new(0.5, 0.5),
+			TextXAlignment = Enum.TextXAlignment.Center, TextSize = 40, Font = Fonts.Black, TextColor3 = Color3.new(1, 1, 1),
+			TextTransparency = 0.82, ZIndex = 4, Parent = felt,
 		})
 	end
 
@@ -8208,6 +8225,11 @@ function TableScreen.new(ctx)
 		view.Panel = panel
 		view.Stroke = Util.Stroke(Colors.Stroke, 2, 0.2, panel)
 		view.Avatar = AvatarView.new(root, 84, { Position = UDim2.fromOffset(-18, 4), ZIndex = 24 })
+		-- dark veils used to grey out folded / sitting-out players
+		view.PanelVeil = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(6, 7, 12), BackgroundTransparency = 1, ZIndex = 26, Parent = panel })
+		Util.Corner(18, view.PanelVeil)
+		view.AvatarVeil = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(6, 7, 12), BackgroundTransparency = 1, ZIndex = 29, Parent = view.Avatar.Instance })
+		Util.Round(view.AvatarVeil)
 		view.Name = Util.Label({ Text = "", Size = UDim2.fromOffset(160, 22), Position = UDim2.fromOffset(78, 12), TextSize = 17, Font = Fonts.Black, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 23, Parent = panel })
 		view.Title = Util.Label({ Text = "", Size = UDim2.fromOffset(160, 14), Position = UDim2.fromOffset(78, 32), TextSize = 12, Font = Fonts.Bold, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 23, Parent = panel })
 		view.Stack = Util.Label({ Text = "", Size = UDim2.fromOffset(160, 24), Position = UDim2.fromOffset(78, 46), TextSize = 20, Font = Fonts.Black, TextColor3 = Colors.Gold, ZIndex = 23, Parent = panel })
@@ -8446,8 +8468,8 @@ function TableScreen.new(ctx)
 		view.Status.Text = status
 		-- dim folded / sitting out
 		local dim = seat.Folded or seat.SittingOut or not seat.InHand
-		Tween(view.Panel, 0.2, { BackgroundTransparency = dim and 0.45 or 0.08 })
-		view.Avatar.Instance.BackgroundTransparency = dim and 0.5 or 0
+		Tween(view.PanelVeil, 0.2, { BackgroundTransparency = dim and 0.45 or 1 })
+		Tween(view.AvatarVeil, 0.2, { BackgroundTransparency = dim and 0.5 or 1 })
 		-- action badge
 		if seat.LastAction ~= view.LastAction then
 			view.LastAction = seat.LastAction
@@ -9116,7 +9138,7 @@ function TableScreen.new(ctx)
 				me = s
 			end
 		end
-		if State.Setting("HandHelper") ~= false and me and me.Cards and me.InHand and not me.Folded then
+		if State.Setting("HandHelper") ~= false and me and me.Cards and me.InHand and not me.Folded and state.Phase ~= "Showdown" then
 			local all = table.clone(me.Cards)
 			for _, c in state.Community do
 				table.insert(all, c)
@@ -9237,6 +9259,7 @@ function TableScreen.new(ctx)
 			for _, w in data.Winners or {} do
 				local view = seatViews[w.Index]
 				if view then
+					view.Badge.Visible = false
 					view.WinTag.Visible = true
 					local s = New("UIScale", { Scale = 0.3, Parent = view.WinTag })
 					Tween(s, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
@@ -9906,7 +9929,9 @@ function AvatarView.new(parent: Instance?, size: number, opts)
 			image.Visible = false
 			initials.Visible = true
 			local n = name or "?"
-			initials.Text = string.upper(string.sub(n, 1, 1)) .. (string.match(n, "[%u_](%w)", 2) or "")
+			-- first letter + the next capital ("LuckyLou" -> "LL") or the start of the next word
+			local second = string.match(n, "^.[^%s_]-(%u)") or string.match(n, "[%s_](%w)") or ""
+			initials.Text = string.upper(string.sub(n, 1, 1) .. second)
 			initials.Text = string.sub(initials.Text, 1, 2)
 			holder.BackgroundColor3 = color or Theme.Colors.Panel3
 		end

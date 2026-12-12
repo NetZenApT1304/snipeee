@@ -140,7 +140,9 @@ function AvatarView.new(parent: Instance?, size: number, opts)
 			image.Visible = false
 			initials.Visible = true
 			local n = name or "?"
-			initials.Text = string.upper(string.sub(n, 1, 1)) .. (string.match(n, "[%u_](%w)", 2) or "")
+			-- first letter + the next capital ("LuckyLou" -> "LL") or the start of the next word
+			local second = string.match(n, "^.[^%s_]-(%u)") or string.match(n, "[%s_](%w)") or ""
+			initials.Text = string.upper(string.sub(n, 1, 1) .. second)
 			initials.Text = string.sub(initials.Text, 1, 2)
 			holder.BackgroundColor3 = color or Theme.Colors.Panel3
 		end
