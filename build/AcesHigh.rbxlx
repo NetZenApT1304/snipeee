@@ -8376,6 +8376,16 @@ function TableScreen.new(ctx)
 	local preArea = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, ZIndex = 63, Parent = bar })
 	local sitArea = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, ZIndex = 63, Parent = bar })
 	local idleLabel = Util.Label({ Text = "", Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 18, Font = Fonts.Bold, TextColor3 = Colors.TextDim, ZIndex = 63, Parent = bar })
+	-- Only show the bar when it has something in it (otherwise it is an empty dark box,
+	-- e.g. during showdown or before the first table state arrives).
+	bar.Visible = false
+	local function refreshBar()
+		bar.Visible = actionArea.Visible or preArea.Visible or sitArea.Visible or idleLabel.Text ~= ""
+	end
+	for _, inst in { actionArea, preArea, sitArea } do
+		inst:GetPropertyChangedSignal("Visible"):Connect(refreshBar)
+	end
+	idleLabel:GetPropertyChangedSignal("Text"):Connect(refreshBar)
 
 	-- raise controls row
 	local raiseAmount = 0
