@@ -163,7 +163,8 @@ local function eliminate(match, index: number, place: number)
 			if place <= 3 then
 				st.Top3 += 1
 			end
-			PlayerData.AddXP(player, Config.XP.PerTournament + (place == 1 and Config.XP.TournamentWin or 0) + (match.Entrants - place) * 10)
+			local xpGain = Config.XP.PerTournament + (place == 1 and Config.XP.TournamentWin or 0) + (match.Entrants - place) * 10
+			PlayerData.AddXP(player, xpGain)
 			table.insert(data.MatchHistory, 1, {
 				Place = place,
 				Entrants = match.Entrants,
@@ -177,6 +178,20 @@ local function eliminate(match, index: number, place: number)
 				table.remove(data.MatchHistory)
 			end
 			local rankAfter = Ranks.Get(data.Rating)
+			-- table standings at the moment this player finished
+			local standings = {}
+			for i = 1, t.MaxSeats do
+				local seat = t.Seats[i]
+				if seat then
+					table.insert(standings, {
+						Name = seat.Name,
+						UserId = seat.UserId,
+						Place = seat.Place,
+						Stack = (not seat.Eliminated) and seat.Stack or nil,
+						You = i == index,
+					})
+				end
+			end
 			if player.Parent then
 				Remotes.Event("MatchResult"):FireClient(player, {
 					Place = place,
@@ -192,6 +207,8 @@ local function eliminate(match, index: number, place: number)
 					Promoted = rankAfter.TierIndex > rankBefore.TierIndex,
 					Hands = t.HandNumber,
 					Duration = os.clock() - match.StartedAt,
+					XP = xpGain,
+					Standings = standings,
 				})
 				PlayerData.Push(player)
 			end
