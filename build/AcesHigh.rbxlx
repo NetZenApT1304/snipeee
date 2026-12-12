@@ -5974,10 +5974,12 @@ local Theme = require(UI.Theme)
 local Util = require(UI.Util)
 local Components = require(UI.Components)
 local CardView = require(UI.CardView)
+local ChipView = require(UI.ChipView)
 local Effects = require(UI.Effects)
 local Sound = require(UI.Sound)
 
 local ScreenBase = require(script.Parent.ScreenBase)
+local Competitive = require(script.Parent.Competitive)
 
 local New, Tween = Util.New, Util.Tween
 local Colors, Fonts = Theme.Colors, Theme.Fonts
@@ -5987,7 +5989,7 @@ local Home = {}
 local function modeCard(parent, opts)
 	local card = New("TextButton", {
 		Name = opts.Name,
-		Size = UDim2.fromOffset(520, 350),
+		Size = UDim2.fromOffset(640, 350),
 		Position = opts.Position,
 		BackgroundColor3 = Color3.new(1, 1, 1),
 		AutoButtonColor = false,
@@ -6009,11 +6011,21 @@ local function modeCard(parent, opts)
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextSize = 340,
 		TextColor3 = Color3.new(1, 1, 1),
-		TextTransparency = 0.9,
+		TextTransparency = 0.94,
 		Font = Fonts.Black,
 		Rotation = 12,
 		Parent = card,
 	})
+	-- soft light from the top and a darker floor, for depth
+	local sheen = New("Frame", { Size = UDim2.new(1, 0, 0.5, 0), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.88, BorderSizePixel = 0, Parent = card })
+	Util.Gradient({ Color3.new(1, 1, 1), Color3.new(1, 1, 1) }, 90, sheen, NumberSequence.new(0, 1))
+	local floor = New("Frame", { Size = UDim2.new(1, 0, 0, 130), Position = UDim2.new(0, 0, 1, -130), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.6, BorderSizePixel = 0, Parent = card })
+	Util.Gradient({ Color3.new(0, 0, 0), Color3.new(0, 0, 0) }, 90, floor, NumberSequence.new(1, 0))
+	-- illustration on the right-hand side
+	local art = New("Frame", { Name = "Art", Size = UDim2.fromOffset(190, 200), Position = UDim2.new(1, -20, 0, 20), AnchorPoint = Vector2.new(1, 0), BackgroundTransparency = 1, ZIndex = 2, Parent = card })
+	if opts.Art then
+		opts.Art(art)
+	end
 	-- shine sweep
 	local shine = New("Frame", {
 		Size = UDim2.new(0, 120, 2, 0),
@@ -6046,9 +6058,9 @@ local function modeCard(parent, opts)
 	New("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), Parent = tag })
 	local title = Util.Label({
 		Text = opts.Title,
-		Size = UDim2.fromOffset(460, 64),
+		Size = UDim2.fromOffset(420, 64),
 		Position = UDim2.fromOffset(30, 66),
-		TextSize = 58,
+		TextSize = 56,
 		Font = Fonts.Black,
 		Parent = card,
 	})
@@ -6057,28 +6069,33 @@ local function modeCard(parent, opts)
 		Text = opts.Description,
 		Size = UDim2.fromOffset(380, 70),
 		Position = UDim2.fromOffset(32, 134),
-		TextSize = 18,
+		TextSize = 17,
 		TextWrapped = true,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		Font = Fonts.Medium,
 		TextColor3 = Color3.fromRGB(230, 235, 245),
 		Parent = card,
 	})
-	local info = Util.Label({
-		Name = "Info",
-		Text = "",
-		Size = UDim2.fromOffset(420, 22),
-		Position = UDim2.fromOffset(32, 214),
-		TextSize = 15,
-		Font = Fonts.Bold,
-		TextColor3 = opts.Accent,
-		RichText = true,
-		Parent = card,
-	})
+	-- live info pills
+	local infoRow = New("Frame", { Name = "Info", Size = UDim2.fromOffset(560, 30), Position = UDim2.fromOffset(32, 210), BackgroundTransparency = 1, ZIndex = 3, Parent = card })
+	Util.List(Enum.FillDirection.Horizontal, 8, infoRow)
+	local info = {}
+	function info.Set(list)
+		Util.Clear(infoRow)
+		for i, p in list do
+			local pill = Util.Label({
+				Text = p, Size = UDim2.fromOffset(0, 30), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 0.45, BackgroundColor3 = Color3.new(0, 0, 0),
+				TextSize = 14, Font = Fonts.Bold, TextColor3 = opts.Accent, RichText = true, LayoutOrder = i, ZIndex = 3, Parent = infoRow,
+			})
+			Util.Round(pill)
+			Util.Stroke(opts.Accent, 1, 0.7, pill)
+			New("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), Parent = pill })
+		end
+	end
 	local button = Components.Button({
 		Text = opts.ButtonText,
 		Icon = "▶",
-		Size = UDim2.fromOffset(456, 64),
+		Size = UDim2.new(1, -64, 0, 64),
 		Position = UDim2.new(0, 32, 1, -96),
 		Color = opts.ButtonColor,
 		TextSize = 24,
@@ -6108,7 +6125,7 @@ end
 local function tile(parent, opts)
 	local t = New("TextButton", {
 		Name = opts.Name,
-		Size = UDim2.fromOffset(250, 104),
+		Size = UDim2.new(0.25, -15, 1, 0),
 		BackgroundColor3 = Colors.Panel,
 		AutoButtonColor = false,
 		Text = "",
@@ -6136,18 +6153,20 @@ local function tile(parent, opts)
 		Font = Fonts.Black,
 		Parent = iconBg,
 	})
-	Util.Label({
+	local titleLabel = Util.Label({
 		Text = opts.Title,
-		Size = UDim2.fromOffset(150, 26),
+		Size = UDim2.new(1, -140, 0, 26),
 		Position = UDim2.fromOffset(96, 26),
 		TextSize = 20,
+		TextScaled = true,
 		Font = Fonts.Black,
 		Parent = t,
 	})
+	New("UITextSizeConstraint", { MaxTextSize = 20, Parent = titleLabel })
 	local sub = Util.Label({
 		Name = "Sub",
 		Text = opts.Sub or "",
-		Size = UDim2.fromOffset(150, 20),
+		Size = UDim2.new(1, -110, 0, 20),
 		Position = UDim2.fromOffset(96, 54),
 		TextSize = 14,
 		Font = Fonts.Medium,
@@ -6201,6 +6220,12 @@ function Home.new(ctx)
 		BackgroundTransparency = 1,
 		Parent = frame,
 	})
+	local spot = New("Frame", {
+		Size = UDim2.fromOffset(1000, 300), Position = UDim2.fromScale(0.5, 0.45), AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundColor3 = Colors.Gold, BackgroundTransparency = 0.93, ZIndex = 0, Parent = logo,
+	})
+	Util.Round(spot)
+	Util.Gradient({ Colors.White, Colors.White }, 0, spot, NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 1) }))
 	local logoText = Util.Label({
 		Text = Config.GameName,
 		Size = UDim2.new(1, 0, 0, 110),
@@ -6245,17 +6270,34 @@ function Home.new(ctx)
 	end
 
 	-- Mode cards ----------------------------------------------------------------
+	local emblemSlot, emblemRating = nil, nil
 	local _, casualInfo = modeCard(frame, {
 		Name = "Casual",
-		Position = UDim2.fromOffset(268, 300),
+		Position = UDim2.fromOffset(148, 300),
 		Color1 = Color3.fromRGB(34, 150, 96),
 		Color2 = Color3.fromRGB(10, 52, 40),
 		Accent = Color3.fromRGB(150, 255, 190),
 		Watermark = "♣",
 		Tag = "CASH GAMES",
 		Title = "CASUAL",
-		Description = "Drop into a cash table, play as long as you like and cash out any time. Five stake levels from Back Alley to the Royal Vault.",
+		Description = "Sit down at a cash table, play as long as you like and cash out any time. Five stakes from Back Alley to the Royal Vault.",
 		ButtonText = "PLAY CASUAL",
+		Art = function(art)
+			local glow = New("Frame", { Size = UDim2.fromOffset(190, 190), Position = UDim2.fromOffset(95, 100), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Color3.fromRGB(150, 255, 190), BackgroundTransparency = 0.88, ZIndex = 2, Parent = art })
+			Util.Round(glow)
+			for i, c in { { Cards.Make(14, 1), -16, -10 }, { Cards.Make(13, 1), 10, 8 } } do
+				local cv = CardView.new(art, Vector2.new(84, 118), { Position = UDim2.fromOffset(95 + c[2] * 2.2, 82), Rotation = c[3], ZIndex = 3 + i })
+				cv:SetCard(c[1])
+				cv:ShowFace()
+			end
+			-- two short chip stacks in front of the cards
+			for s2, stack in { { 40, 5 }, { 150, 3 } } do
+				for k = 1, stack[2] do
+					local chip = ChipView.Chip(art, 46, nil, 6 + k + s2 * 10)
+					chip.Position = UDim2.fromOffset(stack[1], 168 - (k - 1) * 7)
+				end
+			end
+		end,
 		ButtonColor = Color3.fromRGB(40, 175, 105),
 		OnClick = function()
 			ctx.Router.Go("Casual")
@@ -6272,6 +6314,11 @@ function Home.new(ctx)
 		Title = "COMPETITIVE",
 		Description = "Six players. Rising blinds. Last one standing. Earn RP and climb from Bronze all the way to Legend.",
 		ButtonText = "FIND MATCH",
+		Art = function(art)
+			local glow = New("Frame", { Size = UDim2.fromOffset(200, 200), Position = UDim2.fromOffset(95, 96), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Color3.fromRGB(255, 215, 110), BackgroundTransparency = 0.86, ZIndex = 2, Parent = art })
+			Util.Round(glow)
+			emblemSlot = New("Frame", { Size = UDim2.fromOffset(160, 160), Position = UDim2.fromOffset(95, 16), AnchorPoint = Vector2.new(0.5, 0), BackgroundTransparency = 1, ZIndex = 3, Parent = art })
+		end,
 		ButtonColor = Color3.fromRGB(230, 160, 30),
 		OnClick = function()
 			ctx.Router.Go("Competitive")
@@ -6280,32 +6327,32 @@ function Home.new(ctx)
 
 	-- Tiles -----------------------------------------------------------------------
 	local tiles = New("Frame", {
-		Size = UDim2.fromOffset(1330, 104),
+		Size = UDim2.fromOffset(1304, 104),
 		Position = UDim2.fromOffset(800, 680),
 		AnchorPoint = Vector2.new(0.5, 0),
 		BackgroundTransparency = 1,
 		Parent = frame,
 	})
 	Util.List(Enum.FillDirection.Horizontal, 20, tiles, Enum.HorizontalAlignment.Center)
-	local _, shopSub, shopBadge = tile(tiles, {
-		Name = "Shop", Order = 1, Icon = "🛒", Title = "SHOP", Sub = "Cosmetics & chips", Color = Colors.Purple,
+	local shopTile, shopSub, shopBadge = tile(tiles, {
+		Name = "Shop", Order = 1, Icon = "🛒", Title = "SHOP", Sub = "Backs, felts & more", Color = Colors.Purple,
 		OnClick = function()
 			ctx.Router.Go("Shop")
 		end,
 	})
-	tile(tiles, {
+	local profileTile = tile(tiles, {
 		Name = "Profile", Order = 2, Icon = "☺", Title = "PROFILE", Sub = "Stats & collection", Color = Colors.Blue,
 		OnClick = function()
 			ctx.Router.Go("Profile")
 		end,
 	})
-	tile(tiles, {
+	local rankTile = tile(tiles, {
 		Name = "Leaderboard", Order = 3, Icon = "♛", Title = "RANKINGS", Sub = "Top players", Color = Colors.Orange,
 		OnClick = function()
 			ctx.Router.Go("Leaderboard")
 		end,
 	})
-	local _, dailySub, dailyBadge = tile(tiles, {
+	local dailyTile, dailySub, dailyBadge = tile(tiles, {
 		Name = "Daily", Order = 4, Icon = "🎁", Title = "DAILY", Sub = "", Color = Colors.Green,
 		OnClick = function()
 			ctx.OpenDaily()
@@ -6325,35 +6372,35 @@ function Home.new(ctx)
 	})
 
 	-- Footer tip ------------------------------------------------------------------
+	local tipBox = New("Frame", {
+		Size = UDim2.fromOffset(1304, 44), Position = UDim2.fromOffset(800, 818), AnchorPoint = Vector2.new(0.5, 0),
+		BackgroundColor3 = Color3.fromRGB(12, 14, 24), BackgroundTransparency = 0.3, Parent = frame,
+	})
+	Util.Round(tipBox)
+	Util.Stroke(Colors.Stroke, 1.5, 0.5, tipBox)
+	local bulb = Util.Label({
+		Text = "💡 TIP", Size = UDim2.fromOffset(84, 30), Position = UDim2.fromOffset(8, 7), BackgroundTransparency = 0.8, BackgroundColor3 = Colors.Gold,
+		TextXAlignment = Enum.TextXAlignment.Center, TextSize = 13, Font = Fonts.Black, TextColor3 = Colors.Gold, Parent = tipBox,
+	})
+	Util.Round(bulb)
 	local tip = Util.Label({
-		Text = "",
-		Size = UDim2.fromOffset(1200, 30),
-		Position = UDim2.fromOffset(800, 830),
-		AnchorPoint = Vector2.new(0.5, 0),
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextSize = 17,
-		Font = Fonts.Medium,
-		TextColor3 = Colors.TextDim,
-		RichText = true,
-		Parent = frame,
+		Text = "", Size = UDim2.new(1, -360, 1, 0), Position = UDim2.fromOffset(106, 0), TextSize = 16, Font = Fonts.Medium,
+		TextColor3 = Colors.TextDim, TextTruncate = Enum.TextTruncate.AtEnd, Parent = tipBox,
 	})
-	local online = Util.Label({
-		Text = "",
-		Size = UDim2.fromOffset(300, 24),
-		Position = UDim2.fromOffset(1580, 870),
-		AnchorPoint = Vector2.new(1, 0),
-		TextXAlignment = Enum.TextXAlignment.Right,
-		TextSize = 14,
-		Font = Fonts.Bold,
-		TextColor3 = Colors.TextMuted,
-		Parent = frame,
+	local online = New("Frame", {
+		Size = UDim2.fromOffset(230, 30), Position = UDim2.new(1, -8, 0, 7), AnchorPoint = Vector2.new(1, 0),
+		BackgroundColor3 = Colors.Green, BackgroundTransparency = 0.88, Parent = tipBox,
 	})
+	Util.Round(online)
+	local dot = New("Frame", { Size = UDim2.fromOffset(8, 8), Position = UDim2.fromOffset(14, 11), BackgroundColor3 = Colors.Green, Parent = online })
+	Util.Round(dot)
+	local onlineText = Util.Label({ Text = "", Size = UDim2.new(1, -36, 1, 0), Position = UDim2.fromOffset(30, 0), TextSize = 13, Font = Fonts.Bold, TextColor3 = Color3.fromRGB(170, 240, 200), Parent = online })
 
 	local tipIndex = math.random(1, #Theme.Tips)
 	local function nextTip()
 		tipIndex = tipIndex % #Theme.Tips + 1
 		tip.TextTransparency = 1
-		tip.Text = '<font color="#FFCA4A"><b>TIP</b></font>   ' .. Theme.Tips[tipIndex]
+		tip.Text = Theme.Tips[tipIndex]
 		Tween(tip, 0.4, { TextTransparency = 0 })
 	end
 	nextTip()
@@ -6363,18 +6410,26 @@ function Home.new(ctx)
 			return
 		end
 		local rank = Ranks.Get(data.Rating)
-		rankedInfo.Text = string.format(
-			'%s  •  %s RP  •  Entry %s %s',
-			rank.Display,
-			Format.Commas(data.Rating),
-			Config.CurrencyIcon,
-			Format.Commas(Config.Competitive.EntryFee)
-		)
+		rankedInfo.Set({
+			string.format('<font color="#%s">%s %s</font>', Util.Hex(rank.Color), rank.Icon, rank.Display),
+			Format.Commas(data.Rating) .. " RP",
+			"Entry " .. Config.CurrencyIcon .. " " .. Format.Commas(Config.Competitive.EntryFee),
+		})
+		if emblemSlot and emblemRating ~= data.Rating then
+			emblemRating = data.Rating
+			Util.Clear(emblemSlot)
+			Competitive.Emblem(emblemSlot, 160, data.Rating, 4)
+		end
 		local canClaim = data.Daily and data.Daily.CanClaim
 		dailyBadge.Visible = canClaim
-		dailySub.Text = canClaim and ("Day " .. data.Daily.NextStreak .. " ready!") or ("Streak: " .. data.Daily.Streak .. " day(s)")
+		dailySub.Text = canClaim and ("Day " .. data.Daily.NextStreak .. " ready!") or ("🔥 " .. data.Daily.Streak .. "-day streak")
 		local eligible = data.Chips < Config.Bailout.Threshold and not data.AtTable
 		freeTile.Visible = eligible
+		-- share the row evenly between the visible tiles
+		local n = eligible and 5 or 4
+		for _, t in { shopTile, profileTile, rankTile, dailyTile, freeTile } do
+			t.Size = UDim2.new(1 / n, -20 * (n - 1) / n, 1, 0)
+		end
 		freeBadge.Visible = eligible and data.BailoutReadyIn <= 0
 		freeSub.Text = data.BailoutReadyIn > 0 and ("Ready in " .. Format.Time(data.BailoutReadyIn)) or "Claim now!"
 		local unowned = 0
@@ -6385,7 +6440,7 @@ function Home.new(ctx)
 		end
 		shopBadge.Visible = unowned > 0
 		shopBadge.Text = tostring(unowned)
-		shopSub.Text = unowned > 0 and (unowned .. " featured deals today") or "Cosmetics & chips"
+		shopSub.Text = unowned > 0 and (unowned .. " deals today") or "Backs, felts & more"
 	end
 	State.DataChanged:Connect(function(data)
 		render(data)
@@ -6410,8 +6465,12 @@ function Home.new(ctx)
 				for _, s in lobby.Casual do
 					seated += s.Players
 				end
-				casualInfo.Text = string.format("%d playing now  •  Blinds from %d/%d", seated, Config.CasualStakes[1].SmallBlind, Config.CasualStakes[1].BigBlind)
-				online.Text = string.format("● %d online on this server", lobby.Online or 1)
+				casualInfo.Set({
+					seated > 0 and string.format("👥 %d playing now", seated) or "👥 Tables open",
+					string.format("Blinds from %d/%d", Config.CasualStakes[1].SmallBlind, Config.CasualStakes[1].BigBlind),
+					#Config.CasualStakes .. " stake levels",
+				})
+				onlineText.Text = string.format("%d online on this server", lobby.Online or 1)
 			end
 		end)
 		task.spawn(function()
