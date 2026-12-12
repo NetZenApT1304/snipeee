@@ -263,10 +263,6 @@ local function notFolded(s)
 	return s.InHand and not s.Folded
 end
 
-local function anySeat(_s)
-	return true
-end
-
 function PokerTable:NextIndex(from: number, pred): number?
 	for k = 1, self.MaxSeats do
 		local j = (from + k - 1) % self.MaxSeats + 1
