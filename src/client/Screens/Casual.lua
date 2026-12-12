@@ -16,6 +16,7 @@ local Theme = require(UI.Theme)
 local Util = require(UI.Util)
 local Components = require(UI.Components)
 local Sound = require(UI.Sound)
+local ChipView = require(UI.ChipView)
 
 local ScreenBase = require(script.Parent.ScreenBase)
 
@@ -56,107 +57,171 @@ function Casual.new(ctx)
 			ctx.Toast.Show(string.format("You need at least %s chips for %s.", Format.Commas(stake.MinBuyIn), stake.Name), "error")
 			return
 		end
-		local modal = Components.Modal(ctx.Layers.Overlay, {
-			Title = "BUY IN  •  " .. string.upper(stake.Name),
-			Size = Vector2.new(620, 480),
-			Accent = stake.Color,
-		})
-		local body = modal.Body
+		local accent = stake.Color
+		local modal = Components.Modal(ctx.Layers.Overlay, { Size = Vector2.new(760, 572), Accent = accent })
+		local panel, body = modal.Frame, modal.Body
+
+		-- Header: stake identity --------------------------------------------------------------
+		local band = New("Frame", { Size = UDim2.new(1, 0, 0, 120), BackgroundColor3 = accent, BackgroundTransparency = 0.7, ZIndex = 202, Parent = panel })
+		Util.Corner(16, band)
+		Util.Gradient({ Colors.White, Colors.White }, 90, band, NumberSequence.new(0, 1))
 		Util.Label({
-			Text = string.format("Blinds %s / %s   •   Buy-in %s – %s", Format.Commas(stake.SmallBlind), Format.Commas(stake.BigBlind), Format.Short(stake.MinBuyIn), Format.Short(stake.MaxBuyIn)),
-			Size = UDim2.new(1, 0, 0, 24),
-			TextSize = 17,
-			Font = Fonts.Medium,
-			TextColor3 = Colors.TextDim,
-			ZIndex = 210,
-			Parent = body,
+			Text = stake.Icon, Size = UDim2.fromOffset(200, 200), Position = UDim2.new(1, -40, 0, -40), AnchorPoint = Vector2.new(1, 0), TextXAlignment = Enum.TextXAlignment.Center,
+			TextSize = 190, Font = Fonts.Black, TextColor3 = Colors.White, TextTransparency = 0.93, Rotation = 12, ZIndex = 202, Parent = panel,
 		})
+		local icon = New("Frame", { Size = UDim2.fromOffset(64, 64), Position = UDim2.fromOffset(28, 28), BackgroundColor3 = Colors.White, ZIndex = 203, Parent = panel })
+		Util.Corner(16, icon)
+		Util.Gradient({ Util.Shade(accent, 0.2), Util.Shade(accent, -0.4) }, 90, icon)
+		Util.Stroke(Util.Shade(accent, 0.4), 2, 0.2, icon)
+		Util.Label({ Text = stake.Icon, Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 34, Font = Fonts.Black, ZIndex = 204, Parent = icon })
+		Util.Label({ Text = "BUY IN", Size = UDim2.fromOffset(400, 16), Position = UDim2.fromOffset(108, 30), TextSize = 13, Font = Fonts.Black, TextColor3 = Util.Shade(accent, 0.45), ZIndex = 203, Parent = panel })
+		Util.Label({ Text = string.upper(stake.Name), Size = UDim2.fromOffset(480, 40), Position = UDim2.fromOffset(106, 46), TextSize = 34, Font = Fonts.Black, ZIndex = 203, Parent = panel })
+		local facts = New("Frame", { Size = UDim2.fromOffset(600, 26), Position = UDim2.fromOffset(28, 104), BackgroundTransparency = 1, ZIndex = 203, Parent = panel })
+		Util.List(Enum.FillDirection.Horizontal, 8, facts)
+		for i, f in {
+			"Blinds " .. Format.Commas(stake.SmallBlind) .. " / " .. Format.Commas(stake.BigBlind),
+			"Buy-in " .. Format.Short(stake.MinBuyIn) .. " – " .. Format.Short(stake.MaxBuyIn),
+			"No-Limit  •  6-max",
+		} do
+			local pill = Util.Label({
+				Text = f, Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 0.4, BackgroundColor3 = Color3.new(0, 0, 0),
+				TextSize = 13, Font = Fonts.Bold, TextColor3 = Colors.TextDim, LayoutOrder = i, ZIndex = 204, Parent = facts,
+			})
+			Util.Round(pill)
+			New("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), Parent = pill })
+		end
+
+		-- Stage: felt oval with a chip stack and the amount ---------------------------------------
+		local stage = New("Frame", { Size = UDim2.new(1, 0, 0, 170), Position = UDim2.fromOffset(0, 126), BackgroundColor3 = Color3.new(1, 1, 1), ClipsDescendants = true, ZIndex = 210, Parent = body })
+		Util.Corner(18, stage)
+		Util.Gradient({ Color3.fromRGB(28, 110, 70), Color3.fromRGB(10, 46, 32) }, 90, stage)
+		Util.Stroke(Color3.fromRGB(90, 60, 30), 3, 0.2, stage)
+		local spot = New("Frame", { Size = UDim2.fromOffset(520, 220), Position = UDim2.fromScale(0.5, 0.3), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Colors.White, BackgroundTransparency = 0.92, ZIndex = 210, Parent = stage })
+		Util.Round(spot)
+		local stackArea = New("Frame", { Size = UDim2.fromOffset(180, 150), Position = UDim2.fromOffset(20, 10), BackgroundTransparency = 1, ZIndex = 211, Parent = stage })
 		local amountLabel = Util.Label({
-			Text = "",
-			Size = UDim2.new(1, 0, 0, 70),
-			Position = UDim2.fromOffset(0, 40),
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextSize = 60,
-			Font = Fonts.Black,
-			TextColor3 = Colors.Gold,
-			ZIndex = 210,
-			Parent = body,
+			Text = "", Size = UDim2.fromOffset(440, 64), Position = UDim2.fromOffset(210, 30), TextSize = 56, Font = Fonts.Black, TextColor3 = Colors.Gold, ZIndex = 212, Parent = stage,
 		})
-		local bbLabel = Util.Label({
-			Text = "",
-			Size = UDim2.new(1, 0, 0, 22),
-			Position = UDim2.fromOffset(0, 108),
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextSize = 16,
-			Font = Fonts.Bold,
-			TextColor3 = Colors.TextDim,
-			ZIndex = 210,
-			Parent = body,
+		New("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = 2, Transparency = 0.5, Parent = amountLabel })
+		local depthRow = New("Frame", { Size = UDim2.fromOffset(440, 28), Position = UDim2.fromOffset(212, 102), BackgroundTransparency = 1, ZIndex = 212, Parent = stage })
+		Util.List(Enum.FillDirection.Horizontal, 8, depthRow)
+		local bbPill = Util.Label({
+			Text = "", Size = UDim2.fromOffset(0, 28), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 0.35, BackgroundColor3 = Color3.new(0, 0, 0),
+			TextSize = 14, Font = Fonts.Black, LayoutOrder = 1, ZIndex = 213, Parent = depthRow,
 		})
+		Util.Round(bbPill)
+		New("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), Parent = bbPill })
+		local depthPill = Util.Label({
+			Text = "", Size = UDim2.fromOffset(0, 28), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 0.2,
+			TextSize = 13, Font = Fonts.Black, TextColor3 = Color3.fromRGB(16, 20, 14), LayoutOrder = 2, ZIndex = 213, Parent = depthRow,
+		})
+		Util.Round(depthPill)
+		New("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), Parent = depthPill })
+
+		local shownChips = -1
+		local function drawStack(fraction)
+			-- 1 to 3 columns, up to 10 chips each, scaled by how much of the max you're bringing
+			local total = math.clamp(math.floor(fraction * 24 + 3), 3, 27)
+			if total == shownChips then
+				return
+			end
+			shownChips = total
+			Util.Clear(stackArea)
+			local cols = math.min(3, math.ceil(total / 9))
+			local left = total
+			for c = 1, cols do
+				local n = math.min(9, math.ceil(left / (cols - c + 1)))
+				left -= n
+				local cx = 90 + (c - (cols + 1) / 2) * 46
+				local cy = (c == 2) and 118 or 128
+				for k = 1, n do
+					local chip = ChipView.Chip(stackArea, 42, data.Equipped and data.Equipped.ChipSet, 212 + k + (c == 2 and 0 or 10))
+					chip.Position = UDim2.fromOffset(cx, cy - (k - 1) * 7)
+				end
+			end
+		end
+
+		-- Slider + presets ------------------------------------------------------------------------
 		local default = math.min(maxAffordable, math.max(stake.MinBuyIn, math.floor(stake.MaxBuyIn * 0.5)))
 		local amount = default
-		local slider, sliderApi
+		local presetButtons = {}
+		local presets = {
+			{ "MIN", stake.MinBuyIn },
+			{ "50 BB", stake.BigBlind * 50 },
+			{ "100 BB", stake.BigBlind * 100 },
+			{ "MAX", maxAffordable },
+		}
+		for _, pr in presets do
+			pr[2] = math.clamp(pr[2], stake.MinBuyIn, maxAffordable)
+		end
+		local walletLabel, sitBtn
 		local function update(v)
 			amount = math.floor(v)
+			local bb = amount // stake.BigBlind
 			amountLabel.Text = Config.CurrencyIcon .. " " .. Format.Commas(amount)
-			bbLabel.Text = string.format("%d big blinds   •   wallet after: %s", amount // stake.BigBlind, Format.Commas(data.Chips - amount))
+			bbPill.Text = bb .. " BIG BLINDS"
+			bbPill.TextColor3 = Util.Shade(accent, 0.5)
+			local depth, dColor
+			if bb < 40 then
+				depth, dColor = "SHORT STACK", Colors.Orange
+			elseif bb <= 110 then
+				depth, dColor = "STANDARD", Colors.Green
+			else
+				depth, dColor = "DEEP STACK", Colors.Cyan
+			end
+			depthPill.Text = depth
+			depthPill.BackgroundColor3 = dColor
+			drawStack((amount - stake.MinBuyIn) / math.max(1, stake.MaxBuyIn - stake.MinBuyIn))
+			for i, b in presetButtons do
+				local on = presets[i][2] == amount
+				b.SetColor(on and accent or Colors.Panel3)
+			end
+			if walletLabel then
+				walletLabel.Text = string.format('Wallet  %s %s   →   <font color="#%s">%s %s after buy-in</font>', Config.CurrencyIcon, Format.Commas(data.Chips), Util.Hex(Colors.Text), Config.CurrencyIcon, Format.Commas(data.Chips - amount))
+			end
+			if sitBtn then
+				sitBtn.SetText("SIT DOWN  •  " .. Config.CurrencyIcon .. " " .. Format.Commas(amount))
+			end
 		end
-		slider, sliderApi = Components.Slider({
+		local _, sliderApi = Components.Slider({
 			Size = UDim2.new(1, -20, 0, 16),
-			Position = UDim2.fromOffset(10, 160),
+			Position = UDim2.fromOffset(10, 318),
 			Min = stake.MinBuyIn,
 			Max = maxAffordable,
 			Step = stake.BigBlind,
 			Value = default,
-			Color = stake.Color,
+			Color = accent,
 			ZIndex = 210,
 			Parent = body,
 			OnChanged = update,
 		})
-		local _s = slider
-		update(default)
-		-- range labels under the slider ends
 		for _, side in { { "MIN  " .. Format.Commas(stake.MinBuyIn), 0, Enum.TextXAlignment.Left }, { "MAX  " .. Format.Commas(maxAffordable), 1, Enum.TextXAlignment.Right } } do
 			Util.Label({
-				Text = side[1], Size = UDim2.new(0.5, -10, 0, 18), Position = UDim2.new(side[2], side[2] == 0 and 10 or -10, 0, 186),
-				AnchorPoint = Vector2.new(side[2], 0), TextXAlignment = side[3], TextSize = 13, Font = Fonts.Bold, TextColor3 = Colors.TextMuted, ZIndex = 210, Parent = body,
+				Text = side[1], Size = UDim2.new(0.5, -10, 0, 16), Position = UDim2.new(side[2], side[2] == 0 and 10 or -10, 0, 342),
+				AnchorPoint = Vector2.new(side[2], 0), TextXAlignment = side[3], TextSize = 12, Font = Fonts.Bold, TextColor3 = Colors.TextMuted, ZIndex = 210, Parent = body,
 			})
 		end
-		local presets = New("Frame", {
-			Size = UDim2.new(1, 0, 0, 44),
-			Position = UDim2.fromOffset(0, 216),
-			BackgroundTransparency = 1,
-			ZIndex = 210,
-			Parent = body,
-		})
-		Util.List(Enum.FillDirection.Horizontal, 10, presets, Enum.HorizontalAlignment.Center)
-		for i, p in { { "MIN", stake.MinBuyIn }, { "HALF", (stake.MinBuyIn + maxAffordable) / 2 }, { "MAX", maxAffordable } } do
-			Components.Button({
-				Text = p[1],
-				Size = UDim2.fromOffset(150, 40),
-				Color = Colors.Panel3,
-				TextSize = 16,
-				Depth = 3,
-				LayoutOrder = i,
-				ZIndex = 211,
-				Parent = presets,
+		local presetRow = New("Frame", { Size = UDim2.new(1, 0, 0, 40), Position = UDim2.fromOffset(0, 370), BackgroundTransparency = 1, ZIndex = 210, Parent = body })
+		Util.List(Enum.FillDirection.Horizontal, 10, presetRow)
+		for i, pr in presets do
+			presetButtons[i] = Components.Button({
+				Text = pr[1], Size = UDim2.new(0.25, -8, 0, 40), Color = Colors.Panel3, TextSize = 15, Depth = 3, LayoutOrder = i, ZIndex = 211, Parent = presetRow,
 				OnClick = function()
-					sliderApi.Set(p[2], true)
+					sliderApi.Set(pr[2], true)
 				end,
 			})
 		end
-		Util.Label({
-			Text = "Tip: 50-100 big blinds gives you room to play. You can top up at the table.",
-			Size = UDim2.new(1, 0, 0, 20), Position = UDim2.fromOffset(0, 272), TextXAlignment = Enum.TextXAlignment.Center,
-			TextSize = 13, Font = Fonts.Medium, TextColor3 = Colors.TextDim, ZIndex = 210, Parent = body,
+		walletLabel = Util.Label({
+			Text = "", RichText = true, Size = UDim2.new(1, 0, 0, 20), Position = UDim2.fromOffset(0, 422), TextXAlignment = Enum.TextXAlignment.Center,
+			TextSize = 14, Font = Fonts.Bold, TextColor3 = Colors.TextMuted, ZIndex = 210, Parent = body,
 		})
-		Components.Button({
+		sitBtn = Components.Button({
 			Text = "SIT DOWN",
 			Icon = "♠",
 			Size = UDim2.new(1, 0, 0, 64),
-			Position = UDim2.new(0, 0, 1, -70),
+			Position = UDim2.new(0, 0, 1, -68),
 			Color = Colors.Green,
-			TextSize = 26,
+			TextSize = 24,
 			ZIndex = 211,
 			Parent = body,
 			OnClick = function()
@@ -164,6 +229,7 @@ function Casual.new(ctx)
 				join(stake, amount)
 			end,
 		})
+		update(default)
 	end
 
 	-- Stake rows -------------------------------------------------------------------

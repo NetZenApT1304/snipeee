@@ -112,13 +112,12 @@ function Profile.new(ctx)
 			ZIndex = 5,
 		})
 		-- level badge pinned to the avatar
-		local lvl = Util.Label({
-			Text = tostring(data.Level), Size = UDim2.fromOffset(40, 40), Position = UDim2.fromOffset(258, 164), BackgroundTransparency = 0,
-			BackgroundColor3 = Colors.Purple, TextXAlignment = Enum.TextXAlignment.Center, TextSize = 18, Font = Fonts.Black, ZIndex = 9, Parent = card,
-		})
+		-- (the gradient sits on a frame so it doesn't tint the number)
+		local lvl = New("Frame", { Size = UDim2.fromOffset(40, 40), Position = UDim2.fromOffset(258, 164), BackgroundColor3 = Colors.White, ZIndex = 9, Parent = card })
 		Util.Round(lvl)
 		Util.Gradient({ Color3.fromRGB(190, 130, 255), Colors.PurpleDark }, 90, lvl)
 		Util.Stroke(Colors.Panel, 3, 0, lvl)
+		Util.Label({ Text = tostring(data.Level), Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 18, Font = Fonts.Black, ZIndex = 10, Parent = lvl })
 
 		Util.Label({ Text = player.DisplayName, Size = UDim2.new(1, -40, 0, 38), Position = UDim2.fromOffset(20, 212), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 30, Font = Fonts.Black, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3, Parent = card })
 		Util.Label({ Text = "@" .. player.Name, Size = UDim2.new(1, 0, 0, 18), Position = UDim2.fromOffset(0, 248), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 14, Font = Fonts.Medium, TextColor3 = Colors.TextMuted, ZIndex = 3, Parent = card })
