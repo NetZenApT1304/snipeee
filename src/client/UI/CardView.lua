@@ -88,6 +88,21 @@ local function buildBack(parent: Instance, w: number, h: number, itemId: string?
 		ZIndex = z + 3,
 		Parent = emblem,
 	})
+	-- soft gloss so the back reads as lacquered card stock
+	local backGloss = New("Frame", {
+		Name = "Gloss",
+		Size = UDim2.fromScale(1, 0.55),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BorderSizePixel = 0,
+		ZIndex = z + 3,
+		Parent = back,
+	})
+	Util.Gradient(
+		{ Color3.new(1, 1, 1), Color3.new(1, 1, 1) },
+		90,
+		backGloss,
+		NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.82), NumberSequenceKeypoint.new(1, 1) })
+	)
 	if d.Shimmer then
 		local sheen = New("Frame", {
 			Name = "Sheen",
@@ -122,60 +137,201 @@ local function buildBack(parent: Instance, w: number, h: number, itemId: string?
 	return back
 end
 
+local WHITE = Color3.new(1, 1, 1)
+
+-- One corner index: rank stacked over a small suit pip.
+local function buildIndex(face: Instance, w: number, h: number, z: number, bottom: boolean)
+	local holder = New("Frame", {
+		Name = bottom and "IndexBR" or "IndexTL",
+		Size = UDim2.fromOffset(w * 0.22, h * 0.3),
+		Position = bottom and UDim2.new(1, -w * 0.03, 1, -h * 0.02) or UDim2.fromOffset(w * 0.03, h * 0.02),
+		AnchorPoint = bottom and Vector2.new(1, 1) or Vector2.zero,
+		BackgroundTransparency = 1,
+		Rotation = bottom and 180 or 0,
+		ZIndex = z,
+		Parent = face,
+	})
+	local rank = Util.Label({
+		Name = "Rank",
+		Size = UDim2.fromScale(1, 0.6),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextSize = math.floor(h * 0.2),
+		Font = Theme.Fonts.Card,
+		ZIndex = z,
+		Parent = holder,
+	})
+	local suit = Util.Label({
+		Name = "Suit",
+		Size = UDim2.fromScale(1, 0.4),
+		Position = UDim2.fromScale(0, 0.56),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextSize = math.floor(h * 0.135),
+		Font = Theme.Fonts.Card,
+		ZIndex = z,
+		Parent = holder,
+	})
+	return holder, rank, suit
+end
+
 local function buildFace(parent: Instance, w: number, h: number, z: number)
+	local parts = {}
+	local radius = math.floor(w * 0.1)
 	local face = New("Frame", {
 		Name = "Face",
 		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundColor3 = WHITE,
+		ClipsDescendants = true,
 		ZIndex = z,
 		Visible = false,
 		Parent = parent,
 	})
-	Util.Corner(math.floor(w * 0.1), face)
-	Util.Gradient({ Color3.fromRGB(255, 255, 255), Color3.fromRGB(232, 230, 222) }, 90, face)
-	Util.Stroke(Color3.fromRGB(180, 180, 190), math.max(1, w * 0.02), 0.2, face)
-	local rank = Util.Label({
-		Name = "Rank",
-		Size = UDim2.fromOffset(w * 0.42, h * 0.24),
-		Position = UDim2.fromOffset(w * 0.06, h * 0.03),
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextSize = math.floor(h * 0.24),
-		Font = Theme.Fonts.Card,
+	Util.Corner(radius, face)
+	Util.Gradient({ Color3.fromRGB(255, 254, 250), Color3.fromRGB(236, 231, 219) }, 90, face)
+	Util.Stroke(Color3.fromRGB(196, 190, 178), math.max(1, w * 0.012), 0, face)
+	parts.Face = face
+
+	-- faint inner keyline that frames the whole face
+	local keyline = New("Frame", {
+		Name = "Keyline",
+		Size = UDim2.new(1, -math.max(4, w * 0.05), 1, -math.max(4, w * 0.05)),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundTransparency = 1,
 		ZIndex = z + 1,
 		Parent = face,
 	})
-	local suitSmall = Util.Label({
-		Name = "SuitSmall",
-		Size = UDim2.fromOffset(w * 0.42, h * 0.18),
-		Position = UDim2.fromOffset(w * 0.06, h * 0.25),
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextSize = math.floor(h * 0.17),
-		Font = Theme.Fonts.Card,
+	Util.Corner(math.max(2, radius - 3), keyline)
+	parts.KeyStroke = Util.Stroke(Color3.new(0, 0, 0), 1, 0.85, keyline)
+
+	-- centre area between the two indices
+	local area = New("Frame", {
+		Name = "Area",
+		Size = UDim2.fromOffset(w * 0.52, h * 0.64),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundTransparency = 1,
 		ZIndex = z + 1,
 		Parent = face,
 	})
-	local center = Util.Label({
-		Name = "Center",
-		Size = UDim2.fromScale(1, 0.6),
-		Position = UDim2.fromScale(0.08, 0.36),
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextSize = math.floor(h * 0.48),
-		Font = Theme.Fonts.Card,
+	parts.Area = area
+
+	-- ace medallion: soft tinted disc + ring behind the big pip
+	local ring = New("Frame", {
+		Name = "AceRing",
+		Size = UDim2.fromOffset(w * 0.62, w * 0.62),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundTransparency = 0.9,
+		Visible = false,
 		ZIndex = z + 1,
-		Parent = face,
+		Parent = area,
 	})
-	local corner = Util.Label({
-		Name = "Corner",
-		Size = UDim2.fromOffset(w * 0.42, h * 0.2),
-		Position = UDim2.new(1, -w * 0.46, 1, -h * 0.22),
+	Util.Round(ring)
+	parts.RingStroke = Util.Stroke(Color3.new(0, 0, 0), math.max(1, w * 0.018), 0.55, ring)
+	parts.Ring = ring
+
+	local pip = Util.Label({
+		Name = "Pip",
+		Size = UDim2.fromScale(1, 1),
+		Position = UDim2.fromScale(0, -0.02),
 		TextXAlignment = Enum.TextXAlignment.Center,
-		TextSize = math.floor(h * 0.18),
+		TextSize = math.floor(h * 0.42),
+		Font = Theme.Fonts.Card,
+		ZIndex = z + 3,
+		Parent = area,
+	})
+	parts.Pip = pip
+
+	-- court panel for J / Q / K: tinted frame, big letter, pips above and below
+	local court = New("Frame", {
+		Name = "Court",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = WHITE,
+		Visible = false,
+		ZIndex = z + 1,
+		Parent = area,
+	})
+	Util.Corner(math.max(3, math.floor(w * 0.05)), court)
+	parts.CourtGrad = Util.Gradient({ WHITE, WHITE }, 90, court)
+	parts.CourtStroke = Util.Stroke(Color3.new(0, 0, 0), math.max(1, w * 0.018), 0.35, court)
+	local courtInner = New("Frame", {
+		Size = UDim2.new(1, -math.max(4, w * 0.06), 1, -math.max(4, w * 0.06)),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundTransparency = 1,
+		ZIndex = z + 2,
+		Parent = court,
+	})
+	Util.Corner(math.max(2, math.floor(w * 0.035)), courtInner)
+	parts.CourtInnerStroke = Util.Stroke(Color3.new(0, 0, 0), 1, 0.6, courtInner)
+	parts.CourtLetter = Util.Label({
+		Name = "Letter",
+		Size = UDim2.fromScale(1, 1),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextSize = math.floor(h * 0.36),
+		Font = Theme.Fonts.Black,
+		ZIndex = z + 3,
+		Parent = court,
+	})
+	parts.CourtTop = Util.Label({
+		Name = "PipTop",
+		Size = UDim2.fromScale(1, 0.24),
+		Position = UDim2.fromScale(0, 0.02),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextSize = math.floor(h * 0.1),
+		Font = Theme.Fonts.Card,
+		ZIndex = z + 3,
+		Parent = court,
+	})
+	parts.CourtBottom = Util.Label({
+		Name = "PipBottom",
+		Size = UDim2.fromScale(1, 0.24),
+		Position = UDim2.fromScale(0, 0.74),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextSize = math.floor(h * 0.1),
 		Font = Theme.Fonts.Card,
 		Rotation = 180,
-		ZIndex = z + 1,
+		ZIndex = z + 3,
+		Parent = court,
+	})
+	parts.Court = court
+
+	local _, rankTL, suitTL = buildIndex(face, w, h, z + 4, false)
+	local idxBR, rankBR, suitBR = buildIndex(face, w, h, z + 4, true)
+	-- tiny cards (seat hole cards) keep one clean index and a plain court letter
+	local tiny = w < 70
+	idxBR.Visible = not tiny
+	if tiny then
+		area.Size = UDim2.fromOffset(w * 0.7, h * 0.6)
+		area.Position = UDim2.fromScale(0.55, 0.58)
+		court.BackgroundTransparency = 1
+		parts.CourtStroke.Enabled = false
+		parts.CourtInnerStroke.Enabled = false
+		parts.CourtTop.Visible = false
+		parts.CourtBottom.Visible = false
+		parts.CourtLetter.TextSize = math.floor(h * 0.42)
+		ring.Size = UDim2.fromOffset(w * 0.56, w * 0.56)
+	end
+	parts.Indices = { rankTL, suitTL, rankBR, suitBR }
+	parts.Ranks = { rankTL, rankBR }
+	parts.Suits = { suitTL, suitBR }
+
+	-- glossy sheen across the top half
+	local gloss = New("Frame", {
+		Name = "Gloss",
+		Size = UDim2.fromScale(1, 0.5),
+		BackgroundColor3 = WHITE,
+		BorderSizePixel = 0,
+		ZIndex = z,
 		Parent = face,
 	})
-	return face, rank, suitSmall, center, corner
+	Util.Gradient(
+		{ WHITE, WHITE },
+		90,
+		gloss,
+		NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 1) })
+	)
+	return face, parts
 end
 
 --[[
@@ -201,9 +357,9 @@ function CardView.new(parent: Instance, size: Vector2, opts)
 	self.Shadow = New("Frame", {
 		Name = "Shadow",
 		Size = UDim2.fromScale(1, 1),
-		Position = UDim2.fromOffset(3, 5),
+		Position = UDim2.fromOffset(math.max(1, size.X * 0.02), math.max(2, size.X * 0.04)),
 		BackgroundColor3 = Color3.new(0, 0, 0),
-		BackgroundTransparency = 0.55,
+		BackgroundTransparency = 0.6,
 		ZIndex = z,
 		Parent = self.Frame,
 	})
@@ -217,9 +373,10 @@ function CardView.new(parent: Instance, size: Vector2, opts)
 		ZIndex = z + 1,
 		Parent = self.Frame,
 	})
-	self.Face, self.RankLabel, self.SuitLabel, self.CenterLabel, self.CornerLabel = buildFace(self.Inner, size.X, size.Y, z + 1)
+	self.Face, self.Parts = buildFace(self.Inner, size.X, size.Y, z + 1)
 	self.BackId = opts.Back
 	self.Back = buildBack(self.Inner, size.X, size.Y, opts.Back, z + 1)
+	Util.Corner(math.floor(size.X * 0.1), self.Inner)
 	self.Glow = Util.Stroke(Theme.Colors.Gold, 0, 0, self.Inner)
 	self.Glow.Thickness = 0
 	self.DimOverlay = New("Frame", {
@@ -257,20 +414,45 @@ function CardView:SetCard(id: number?)
 	local color = palette[suit]
 	local r = Cards.RankChars[rank]
 	local s = Cards.SuitChars[suit]
-	self.RankLabel.Text = r
-	self.SuitLabel.Text = s
-	self.CornerLabel.Text = r .. s
-	if rank >= 11 and rank <= 13 then
-		-- Face cards show their rank letter: chess-piece glyphs such as the
-		-- knight are missing from Roblox fonts and render as a crossed-out box.
-		self.CenterLabel.Text = r
-	else
-		self.CenterLabel.Text = s
+	local p = self.Parts
+	local h = self.Size.Y
+	for _, l in p.Ranks do
+		l.Text = r
+		l.TextSize = math.floor(h * (r == "10" and 0.17 or 0.2))
 	end
-	for _, l in { self.RankLabel, self.SuitLabel, self.CenterLabel, self.CornerLabel } do
+	for _, l in p.Suits do
+		l.Text = s
+	end
+	for _, l in p.Indices do
 		l.TextColor3 = color
 	end
-	self.RankLabel.TextSize = math.floor(self.Size.Y * (r == "10" and 0.2 or 0.24))
+	local isCourt = rank >= 11 and rank <= 13
+	local isAce = rank == 14
+	p.Court.Visible = isCourt
+	p.Pip.Visible = not isCourt
+	p.Ring.Visible = isAce
+	p.KeyStroke.Color = color
+	if isCourt then
+		-- Face cards show their rank letter: chess-piece glyphs such as the
+		-- knight are missing from Roblox fonts and render as a crossed-out box.
+		p.CourtLetter.Text = r
+		p.CourtLetter.TextColor3 = color
+		p.CourtTop.Text = s
+		p.CourtBottom.Text = s
+		p.CourtTop.TextColor3 = color
+		p.CourtBottom.TextColor3 = color
+		p.CourtGrad.Color = ColorSequence.new(WHITE:Lerp(color, 0.07), WHITE:Lerp(color, 0.2))
+		p.CourtStroke.Color = color
+		p.CourtInnerStroke.Color = color
+	else
+		p.Pip.Text = s
+		p.Pip.TextColor3 = color
+		p.Pip.TextSize = math.floor(h * (isAce and 0.4 or 0.44))
+		if isAce then
+			p.Ring.BackgroundColor3 = color
+			p.RingStroke.Color = color
+		end
+	end
 end
 
 function CardView:ShowFace()
