@@ -105,6 +105,17 @@ function Competitive.new(ctx)
 		Color = Colors.Panel,
 		Parent = frame,
 	})
+	local rankGlow = New("Frame", {
+		Size = UDim2.fromOffset(270, 270), Position = UDim2.fromOffset(240, 148), AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundColor3 = Colors.White, BackgroundTransparency = 0.88, Parent = rankPanel,
+	})
+	Util.Round(rankGlow)
+	local rankTint = New("Frame", {
+		Size = UDim2.new(1, 0, 0, 380), BackgroundColor3 = Colors.White, BackgroundTransparency = 0.82, Parent = rankPanel,
+	})
+	Util.Corner(16, rankTint)
+	local rankTintGrad = Util.Gradient({ Colors.White, Colors.White }, 90, rankTint, NumberSequence.new(0.4, 1))
+	local _rtg = rankTintGrad
 	local emblemSlot = New("Frame", {
 		Size = UDim2.fromOffset(220, 220),
 		Position = UDim2.fromOffset(240, 30),
@@ -185,7 +196,13 @@ function Competitive.new(ctx)
 			TextColor3 = Colors.TextDim,
 			Parent = row,
 		})
-		ladderRows[i] = { Row = row, Stroke = stroke }
+		local you = Util.Label({
+			Text = "YOU", Size = UDim2.fromOffset(44, 20), Position = UDim2.new(0.5, 10, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5),
+			BackgroundTransparency = 0, BackgroundColor3 = tier.Color, TextColor3 = Color3.fromRGB(16, 16, 24), TextXAlignment = Enum.TextXAlignment.Center,
+			TextSize = 11, Font = Fonts.Black, Visible = false, Parent = row,
+		})
+		Util.Round(you)
+		ladderRows[i] = { Row = row, Stroke = stroke, You = you }
 	end
 
 	-- Right: format / prizes ---------------------------------------------------------------
@@ -204,7 +221,7 @@ function Competitive.new(ctx)
 	})
 	local facts = {
 		{ "👥", "6 PLAYERS", "Bots fill empty seats after " .. C.QueueFillTime .. "s" },
-		{ "◆", Format.Commas(C.StartingStack) .. " CHIPS", "Everyone starts with the same stack" },
+		{ "◆", Format.Commas(C.StartingStack) .. " CHIPS", "Same starting stack for all" },
 		{ "⏱", "BLINDS UP", "Every " .. C.LevelDuration .. " seconds" },
 		{ "⌛", C.TurnTime .. "s TURNS", "Think fast - the clock is ticking" },
 	}
@@ -215,7 +232,10 @@ function Competitive.new(ctx)
 			Color = Colors.Panel2,
 			Parent = info,
 		})
-		Util.Label({ Text = f[1], Size = UDim2.fromOffset(40, 40), Position = UDim2.fromOffset(14, 12), TextSize = 28, Font = Fonts.Black, TextColor3 = Colors.Gold, Parent = card })
+		local tile = New("Frame", { Size = UDim2.fromOffset(40, 40), Position = UDim2.fromOffset(14, 12), BackgroundColor3 = Util.Shade(Colors.Gold, -0.7), Parent = card })
+		Util.Corner(10, tile)
+		Util.Stroke(Colors.Gold, 1.5, 0.5, tile)
+		Util.Label({ Text = f[1], Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 22, Font = Fonts.Black, TextColor3 = Colors.Gold, Parent = tile })
 		Util.Label({ Text = f[2], Size = UDim2.fromOffset(200, 24), Position = UDim2.fromOffset(14, 54), TextSize = 18, Font = Fonts.Black, Parent = card })
 		Util.Label({ Text = f[3], Size = UDim2.fromOffset(200, 32), Position = UDim2.fromOffset(14, 76), TextSize = 13, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Font = Fonts.Medium, TextColor3 = Colors.TextDim, Parent = card })
 	end
@@ -256,8 +276,10 @@ function Competitive.new(ctx)
 	end
 	Util.Label({
 		Text = "Higher ranks gain a little less and lose a little more. Bronze has loss protection.",
-		Size = UDim2.fromOffset(440, 20),
-		Position = UDim2.fromOffset(520, 372),
+		Size = UDim2.fromOffset(440, 36),
+		Position = UDim2.fromOffset(520, 340),
+		TextWrapped = true,
+		TextYAlignment = Enum.TextYAlignment.Top,
 		TextSize = 13,
 		Font = Fonts.Medium,
 		TextColor3 = Colors.TextMuted,
@@ -282,23 +304,29 @@ function Competitive.new(ctx)
 		TextColor3 = Colors.Gold,
 		Parent = playPanel,
 	})
+	Util.Label({
+		Text = "1ST PRIZE", Size = UDim2.fromOffset(200, 20), Position = UDim2.new(1, -28, 0, 22), AnchorPoint = Vector2.new(1, 0),
+		TextXAlignment = Enum.TextXAlignment.Right, TextSize = 14, Font = Fonts.Black, TextColor3 = Colors.TextDim, Parent = playPanel,
+	})
+	Util.Label({
+		Text = Config.CurrencyIcon .. " " .. Format.Commas(C.EntryFee * C.Payouts[1]), Size = UDim2.fromOffset(220, 40), Position = UDim2.new(1, -28, 0, 44), AnchorPoint = Vector2.new(1, 0),
+		TextXAlignment = Enum.TextXAlignment.Right, TextSize = 34, Font = Fonts.Black, TextColor3 = Color3.fromRGB(110, 235, 160), Parent = playPanel,
+	})
 	local queueInfo = Util.Label({
-		Text = "",
-		Size = UDim2.fromOffset(200, 40),
-		Position = UDim2.new(1, -28, 0, 30),
-		AnchorPoint = Vector2.new(1, 0),
-		TextXAlignment = Enum.TextXAlignment.Right,
+		Text = "Top 3 paid  •  +" .. C.RatingByPlace[1] .. " RP for the win",
+		Size = UDim2.new(1, -56, 0, 20),
+		Position = UDim2.fromOffset(28, 90),
 		TextSize = 14,
-		TextWrapped = true,
 		Font = Fonts.Bold,
-		TextColor3 = Colors.TextDim,
+		TextColor3 = Color3.fromRGB(200, 180, 240),
+		RichText = true,
 		Parent = playPanel,
 	})
 	local findBtn = Components.Button({
 		Text = "FIND MATCH",
 		Icon = "⚔",
 		Size = UDim2.new(1, -56, 0, 72),
-		Position = UDim2.new(0, 28, 1, -100),
+		Position = UDim2.new(0, 28, 1, -92),
 		Color = Colors.Gold,
 		TextColor = Color3.fromRGB(45, 25, 0),
 		TextSize = 28,
@@ -335,7 +363,7 @@ function Competitive.new(ctx)
 		Parent = frame,
 	})
 	local qCard = Components.Panel({
-		Size = UDim2.fromOffset(560, 380),
+		Size = UDim2.fromOffset(560, 420),
 		Position = UDim2.fromScale(0.5, 0.52),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Color = Colors.Panel,
@@ -436,6 +464,8 @@ function Competitive.new(ctx)
 		emblem, rank = Competitive.Emblem(emblemSlot, 220, data.Rating, 3)
 		rankTitle.Text = string.upper(rank.Display)
 		rankTitle.TextColor3 = rank.Color
+		rankGlow.BackgroundColor3 = rank.Color
+		rankTint.BackgroundColor3 = rank.Color
 		rpLabel.Text = string.format("%s RP   •   Peak %s", Format.Commas(data.Rating), Format.Commas(data.PeakRating))
 		rpBar.Set(rank.Progress, true)
 		rpBar.SetColors({ rank.Color, Util.Shade(rank.Color2, 0.2) })
@@ -448,28 +478,46 @@ function Competitive.new(ctx)
 			local on = i == rank.TierIndex
 			r.Stroke.Transparency = on and 0 or 1
 			r.Row.BackgroundTransparency = on and 0 or 0.4
+			r.You.Visible = on
 		end
 		Util.Clear(historyList)
 		if #data.MatchHistory == 0 then
-			Util.Label({ Text = "No ranked matches yet. Your journey starts here!", Size = UDim2.new(1, 0, 0, 30), TextSize = 15, Font = Fonts.Medium, TextColor3 = Colors.TextMuted, Parent = historyList })
+			local empty = New("Frame", { Size = UDim2.new(1, -8, 0, 150), BackgroundTransparency = 1, Parent = historyList })
+			Util.Label({ Text = "⚔", Size = UDim2.new(1, 0, 0, 56), Position = UDim2.fromOffset(0, 10), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 44, Font = Fonts.Black, TextColor3 = Colors.Stroke, Parent = empty })
+			Util.Label({ Text = "No ranked matches yet", Size = UDim2.new(1, 0, 0, 24), Position = UDim2.fromOffset(0, 72), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 18, Font = Fonts.Black, TextColor3 = Colors.TextDim, Parent = empty })
+			Util.Label({ Text = "Your results and RP changes will show up here.", Size = UDim2.new(1, 0, 0, 20), Position = UDim2.fromOffset(0, 98), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 14, Font = Fonts.Medium, TextColor3 = Colors.TextMuted, Parent = empty })
 		end
 		for i, m in data.MatchHistory do
-			local row = New("Frame", { Size = UDim2.new(1, -8, 0, 34), BackgroundColor3 = Colors.Panel2, LayoutOrder = i, Parent = historyList })
-			Util.Corner(8, row)
-			local col = m.Place == 1 and Colors.Gold or (m.Place <= 3 and Colors.Green or Colors.TextDim)
-			Util.Label({ Text = Format.Ordinal(m.Place) .. " / " .. m.Entrants, Size = UDim2.fromOffset(100, 34), Position = UDim2.fromOffset(12, 0), TextSize = 16, Font = Fonts.Black, TextColor3 = col, Parent = row })
-			Util.Label({ Text = (m.Payout > 0 and ("+" .. Format.Commas(m.Payout) .. " chips") or "—"), Size = UDim2.fromOffset(150, 34), Position = UDim2.fromOffset(120, 0), TextSize = 14, Font = Fonts.Bold, TextColor3 = Colors.TextDim, Parent = row })
+			local row = New("Frame", { Size = UDim2.new(1, -8, 0, 38), BackgroundColor3 = Colors.Panel2, BackgroundTransparency = 0.2, LayoutOrder = i, Parent = historyList })
+			Util.Corner(10, row)
+			local col = m.Place == 1 and Colors.Gold or (m.Place == 2 and Color3.fromRGB(210, 220, 235) or (m.Place == 3 and Color3.fromRGB(215, 140, 80) or Colors.TextMuted))
+			local badge = Util.Label({
+				Text = Format.Ordinal(m.Place), Size = UDim2.fromOffset(48, 26), Position = UDim2.new(0, 8, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5),
+				BackgroundTransparency = 0, BackgroundColor3 = Util.Shade(col, -0.6), TextColor3 = col, TextXAlignment = Enum.TextXAlignment.Center,
+				TextSize = 14, Font = Fonts.Black, Parent = row,
+			})
+			Util.Round(badge)
+			Util.Stroke(col, 1.5, 0.3, badge)
+			Util.Label({ Text = "of " .. m.Entrants .. (m.Hands and ("  •  " .. m.Hands .. " hands") or ""), Size = UDim2.fromOffset(150, 38), Position = UDim2.fromOffset(66, 0), TextSize = 13, Font = Fonts.Bold, TextColor3 = Colors.TextMuted, Parent = row })
 			Util.Label({
+				Text = m.Payout > 0 and (Config.CurrencyIcon .. " +" .. Format.Commas(m.Payout)) or "",
+				Size = UDim2.fromOffset(130, 38), Position = UDim2.fromOffset(220, 0), TextSize = 15, Font = Fonts.Black, TextColor3 = Colors.GoldLight, Parent = row,
+			})
+			local delta = Util.Label({
 				Text = (m.Delta >= 0 and "+" or "") .. m.Delta .. " RP",
-				Size = UDim2.fromOffset(100, 34),
-				Position = UDim2.new(1, -12, 0, 0),
-				AnchorPoint = Vector2.new(1, 0),
-				TextXAlignment = Enum.TextXAlignment.Right,
-				TextSize = 16,
+				Size = UDim2.fromOffset(0, 24), AutomaticSize = Enum.AutomaticSize.X,
+				Position = UDim2.new(1, -8, 0.5, 0),
+				AnchorPoint = Vector2.new(1, 0.5),
+				BackgroundTransparency = 0,
+				BackgroundColor3 = m.Delta >= 0 and Util.Shade(Colors.Green, -0.65) or Util.Shade(Colors.Red, -0.65),
+				TextXAlignment = Enum.TextXAlignment.Center,
+				TextSize = 14,
 				Font = Fonts.Black,
 				TextColor3 = m.Delta >= 0 and Colors.Green or Colors.Red,
 				Parent = row,
 			})
+			Util.Round(delta)
+			New("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), Parent = delta })
 		end
 		findBtn.SetEnabled(data.Chips >= C.EntryFee)
 	end
@@ -486,7 +534,7 @@ function Competitive.new(ctx)
 		task.spawn(function()
 			local lobby = State.Invoke("GetLobby")
 			if lobby and lobby.Competitive then
-				queueInfo.Text = string.format("%d in queue\n%d live matches", lobby.Competitive.Queued, lobby.Competitive.LiveMatches)
+				queueInfo.Text = string.format('Top 3 paid  •  <font color="#3AC876">●</font> %d in queue  •  %d live', lobby.Competitive.Queued or 0, lobby.Competitive.LiveMatches or 0)
 			end
 		end)
 		task.spawn(function()
