@@ -676,15 +676,15 @@ function Components.Tabs(props)
 			Sound.Play("Click")
 			api.Select(tab.Id)
 		end)
-		if tab.Badge then
+		local function makeBadge(text, color)
 			local badge = Util.Label({
-				Text = tab.Badge,
+				Text = text,
 				Size = UDim2.fromOffset(0, 22),
 				AutomaticSize = Enum.AutomaticSize.X,
 				Position = UDim2.new(1, -8, 0.5, 0),
 				AnchorPoint = Vector2.new(1, 0.5),
 				BackgroundTransparency = 0,
-				BackgroundColor3 = tab.BadgeColor or Colors.Red,
+				BackgroundColor3 = color or Colors.Red,
 				TextSize = 12,
 				Font = Fonts.Black,
 				TextXAlignment = Enum.TextXAlignment.Center,
@@ -692,7 +692,33 @@ function Components.Tabs(props)
 			})
 			Util.Round(badge)
 			New("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = badge })
+			buttons[tab.Id].Badge = badge
+			return badge
 		end
+		buttons[tab.Id].MakeBadge = makeBadge
+		if tab.Badge then
+			makeBadge(tab.Badge, tab.BadgeColor)
+		end
+	end
+	-- Set (or clear with nil) the small badge on the right of a tab.
+	function api.SetBadge(id, text: string?, color: Color3?, textColor: Color3?)
+		local b = buttons[id]
+		if not b then
+			return
+		end
+		if not text then
+			if b.Badge then
+				b.Badge.Visible = false
+			end
+			return
+		end
+		local badge = b.Badge or b.MakeBadge(text, color)
+		badge.Text = text
+		badge.Visible = true
+		if color then
+			badge.BackgroundColor3 = color
+		end
+		badge.TextColor3 = textColor or Colors.Text
 	end
 	api.Frame = frame
 	api.Buttons = buttons
