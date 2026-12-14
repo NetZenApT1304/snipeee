@@ -33,13 +33,15 @@ export class PokerGame {
     this.results = null;
   }
 
-  addPlayer({ id, name, stack, isHuman = false, meta = {} }) {
+  addPlayer({ id, name, stack, isHuman = false, meta = {}, empty = false }) {
     const p = {
       id,
       name,
       stack,
       isHuman,
       meta,
+      empty,
+      sittingOut: false,
       hole: [],
       inHand: false,
       folded: false,
@@ -55,7 +57,21 @@ export class PokerGame {
 
   replacePlayer(seat, data) {
     const old = this.players[seat];
-    this.players[seat] = { ...old, ...data, hole: [], inHand: false, folded: false, allIn: false, bet: 0, totalBet: 0, hasActed: false, lastAction: null };
+    this.players[seat] = { ...old, empty: false, sittingOut: false, meta: {}, ...data, hole: [], inHand: false, folded: false, allIn: false, bet: 0, totalBet: 0, hasActed: false, lastAction: null };
+  }
+
+  /** Empty a seat (a bot leaves). */
+  vacate(seat) {
+    this.replacePlayer(seat, { id: null, name: '', stack: 0, isHuman: false, empty: true });
+  }
+
+  setBlinds(smallBlind, bigBlind) {
+    this.smallBlind = smallBlind;
+    this.bigBlind = bigBlind;
+  }
+
+  canPlay(p) {
+    return !p.empty && !p.sittingOut && p.stack > 0;
   }
 
   emit(type, data = {}) {
@@ -99,7 +115,7 @@ export class PokerGame {
   startHand() {
     if (this.isBetting) throw new Error('Hand already in progress');
     for (const p of this.players) {
-      Object.assign(p, { hole: [], inHand: p.stack > 0, folded: false, allIn: false, bet: 0, totalBet: 0, hasActed: false, lastAction: null });
+      Object.assign(p, { hole: [], inHand: this.canPlay(p), folded: false, allIn: false, bet: 0, totalBet: 0, hasActed: false, lastAction: null });
     }
     const dealt = this.players.filter((p) => p.inHand);
     if (dealt.length < 2) return false;
@@ -108,7 +124,7 @@ export class PokerGame {
     this.results = null;
     this.board = [];
     this.deck = shuffle(createDeck(), this.rng);
-    this.dealer = this.nextSeat(this.dealer, (p) => p.inHand);
+    this.dealer = this.nextSeat(this.dealer < 0 ? this.players.length - 1 : this.dealer, (p) => p.inHand);
     const headsUp = dealt.length === 2;
     const sb = headsUp ? this.dealer : this.nextSeat(this.dealer, (p) => p.inHand);
     const bb = this.nextSeat(sb, (p) => p.inHand);
@@ -313,7 +329,23 @@ export class PokerGame {
     return Array.from({ length: n }, (_, i) => (this.dealer + 1 + i) % n);
   }
 
+  /** Return the part of the biggest bet nobody else matched. */
+  refundUncalled() {
+    const sorted = this.players.map((p, i) => [p.totalBet, i]).sort((a, b) => b[0] - a[0]);
+    const [[top, seat], [second] = [0]] = sorted;
+    if (top > second) {
+      const p = this.players[seat];
+      const refund = top - second;
+      p.totalBet -= refund;
+      p.stack += refund;
+      if (p.stack > 0) p.allIn = false;
+      return { seat, amount: refund };
+    }
+    return null;
+  }
+
   showdown() {
+    this.refund = this.refundUncalled();
     const live = this.liveSeats();
     const hands = {};
     for (const s of live) hands[s] = evaluateBest([...this.players[s].hole, ...this.board]);
@@ -344,6 +376,7 @@ export class PokerGame {
   }
 
   awardUncontested(seat) {
+    this.refund = this.refundUncalled();
     this.finishHand({ [seat]: this.pot }, { showdown: false, hands: {}, pots: [{ amount: this.pot, winners: [seat] }] });
   }
 
@@ -355,7 +388,9 @@ export class PokerGame {
     this.toAct = -1;
     this.results = {
       ...info,
+      refund: this.refund,
       potSize,
+      contributed: Object.fromEntries(this.players.map((p, i) => [i, p.totalBet])),
       winnings: Object.fromEntries(Object.entries(winnings).map(([k, v]) => [Number(k), v])),
       net: Object.fromEntries(this.players.map((p, i) => [i, (winnings[i] || 0) - p.totalBet])),
     };
@@ -374,6 +409,8 @@ export class PokerGame {
       collectedPot: this.collectedPot,
       handNumber: this.handNumber,
       results: this.results,
+      smallBlind: this.smallBlind,
+      bigBlind: this.bigBlind,
       players: this.players.map((p) => ({
         id: p.id,
         name: p.name,
@@ -383,6 +420,8 @@ export class PokerGame {
         bet: p.bet,
         totalBet: p.totalBet,
         inHand: p.inHand,
+        empty: p.empty,
+        sittingOut: p.sittingOut,
         folded: p.folded,
         allIn: p.allIn,
         hole: [...p.hole],

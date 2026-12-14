@@ -1,43 +1,48 @@
-// Game controller: lobby ↔ table, hand flow pacing, bots, and wallet updates.
+// App controller: menu navigation, modals, toasts, matchmaking queue, and the
+// active table session. Screens read state from here; buttons call its methods.
 
-import { PokerGame, PHASE } from './poker/game.js';
-import { decideBotAction, PERSONALITIES, BOT_NAMES } from './poker/bot.js';
-import { describeHand } from './poker/evaluator.js';
-import { SUIT_SYMBOLS, rankChar } from './poker/cards.js';
-import { TABLES, getItem } from './economy/catalog.js';
-import { formatChips } from './economy/wallet.js';
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const HUMAN = 0;
-
-export function prettyCard(c) {
-  return (c.rank === 10 ? '10' : rankChar(c.rank)) + SUIT_SYMBOLS[c.suit];
-}
+import { Config, getStake } from './shared/config.js';
+import { getItem } from './shared/catalog.js';
+import { commas } from './shared/format.js';
+import { CasualSession } from './session/casual.js';
+import { RankedSession } from './session/ranked.js';
 
 export class App {
-  constructor({ wallet, view, sfx }) {
-    this.wallet = wallet;
+  constructor({ profile, view, sfx, now = () => performance.now() / 1000 }) {
+    this.profile = profile;
     this.view = view;
     this.sfx = sfx;
-    this.mode = 'lobby';
-    this.lobbyTab = 'tables';
-    this.table = null;
-    this.game = null;
-    this.queue = [];
-    this.pumping = false;
-    this.awaitingHuman = false;
-    this.awaitingRebuy = false;
-    this.leaveAfterHand = false;
-    this.topUpPending = false;
-    this.raiseTo = 0;
-    this.log = [];
-    this.toast = null;
+    this.now = now;
+    this.screen = 'home';
+    this.modal = null;
+    this.toasts = [];
+    this.session = null;
+    this.queue = null;
     this.listeners = new Set();
-    this.speed = 1;
+    this.tipIndex = Math.floor(Math.random() * Config.Tips.length);
+    this.casual = { stakeId: null, amount: 0, tableCounter: {} };
+    this.shop = { cat: 'Featured', page: 0, selected: null, confirming: false };
+    this.board = 'Rating';
+    this.raiseTo = 0;
+    this.confirmAllIn = false;
+    this.emotePicker = false;
+    this.history = false;
 
-    view.onDeal = () => sfx.card();
-    wallet.onChange(() => this.changed());
+    profile.on('change', () => this.changed());
+    profile.on('levelUp', (lvl, reward) => {
+      this.toast(`LEVEL UP!  Level ${lvl}  •  +${commas(reward)} chips`, 'gold');
+      sfx.play('levelup');
+    });
+    profile.on('unlock', (item) => {
+      this.toast(`Exclusive unlocked: ${item.Name}!`, 'purple');
+      sfx.play('unlock');
+    });
+    for (const n of profile.pendingNotices) this.toast(n, 'info');
+    profile.pendingNotices = [];
+    sfx.muted = !profile.setting('Sound');
+    this.selectStake(this.quickPlayStake()?.Id ?? 'alley');
     this.applyCosmetics();
+    if (profile.dailyInfo().CanClaim) this.modal = { type: 'daily' };
   }
 
   onChange(fn) {
@@ -48,346 +53,293 @@ export class App {
     for (const fn of this.listeners) fn();
   }
 
-  notify(text, color) {
-    this.toast = { text, color, until: performance.now() + 3500 };
+  get mode() {
+    return this.session ? 'table' : 'menu';
+  }
+
+  go(screen) {
+    this.screen = screen;
+    this.shop.confirming = false;
+    this.sfx.play('click');
     this.changed();
   }
 
-  addLog(text) {
-    this.log.push(text);
-    if (this.log.length > 6) this.log.shift();
+  openModal(modal) {
+    this.modal = modal;
+    this.changed();
+  }
+
+  closeModal() {
+    this.modal = null;
+    this.changed();
+  }
+
+  toast(text, kind = 'info') {
+    this.toasts.push({ text, kind, until: this.now() + 3.5 });
+    if (this.toasts.length > 3) this.toasts.shift();
     this.changed();
   }
 
   applyCosmetics() {
-    const eq = this.wallet.state.equipped;
-    this.view.setFelt(getItem(eq.felt).color);
-    this.view.setCardBack(getItem(eq.back));
+    this.view.setFelt(getItem(this.profile.equipped('Felt')));
   }
 
-  // ---- Lobby actions ---------------------------------------------------------
+  // ---- home -----------------------------------------------------------------------
   claimDaily() {
-    const amt = this.wallet.claimDaily();
-    if (amt) {
-      this.sfx.coin();
-      this.notify(`Daily bonus: +${formatChips(amt)} chips!`, '#7dff9b');
+    const r = this.profile.claimDaily();
+    if (r.Ok) {
+      this.sfx.play('coins');
+      this.toast(`Day ${r.Streak} reward: +${commas(r.Amount)} chips!`, 'gold');
     }
+    this.changed();
   }
 
-  claimRescue() {
-    const amt = this.wallet.claimRescue();
-    if (amt) {
-      this.sfx.coin();
-      this.notify(`The house spots you ${formatChips(amt)} chips. Good luck!`, '#7dff9b');
-    }
+  claimBailout() {
+    const r = this.profile.claimBailout();
+    if (r.Ok) {
+      this.sfx.play('coins');
+      this.toast(`+${commas(r.Amount)} free chips. Good luck out there!`, 'gold');
+    } else this.toast(r.Error, 'error');
+  }
+
+  nextTip() {
+    this.tipIndex = (this.tipIndex + 1) % Config.Tips.length;
+    this.changed();
+  }
+
+  // ---- casual ------------------------------------------------------------------------
+  maxAffordable(stake) {
+    return Math.min(stake.MaxBuyIn, this.profile.chips);
+  }
+
+  selectStake(id) {
+    const stake = getStake(id);
+    this.casual.stakeId = id;
+    this.casual.amount = Math.min(this.maxAffordable(stake), Math.max(stake.MinBuyIn, Math.floor(stake.MaxBuyIn * 0.5)));
+    this.changed();
+  }
+
+  setBuyIn(amount) {
+    const stake = getStake(this.casual.stakeId);
+    const max = Math.max(stake.MinBuyIn, this.maxAffordable(stake));
+    const step = stake.BigBlind;
+    this.casual.amount = Math.min(max, Math.max(stake.MinBuyIn, Math.round(amount / step) * step));
+    this.changed();
+  }
+
+  /** Highest unlocked stake you can buy into twice (falls back to the lowest you can afford). */
+  quickPlayStake() {
+    const d = this.profile.data;
+    let pick = null;
+    for (const s of Config.CasualStakes) if (d.Level >= s.UnlockLevel && d.Chips >= s.MinBuyIn * 2) pick = s;
+    if (!pick && d.Chips >= Config.CasualStakes[0].MinBuyIn) pick = Config.CasualStakes[0];
+    return pick;
+  }
+
+  quickPlay() {
+    const s = this.quickPlayStake();
+    if (!s) return this.toast("You're out of chips! Claim free chips on the home screen.", 'error');
+    this.selectStake(s.Id);
+    this.sitDown();
+  }
+
+  sitDown() {
+    const stake = getStake(this.casual.stakeId);
+    const amount = this.casual.amount;
+    const r = this.profile.sitDown(stake, amount);
+    if (!r.Ok) return this.toast(r.Error, 'error');
+    const n = (this.casual.tableCounter[stake.Id] = (this.casual.tableCounter[stake.Id] ?? 0) + 1);
+    this.sfx.play('chips');
+    this.startSession(new CasualSession({ profile: this.profile, stake, buyIn: r.Amount, tableNumber: n }));
+  }
+
+  // ---- competitive -------------------------------------------------------------------
+  findMatch() {
+    const r = this.profile.enterMatch();
+    if (!r.Ok) return this.toast(r.Error, 'error');
+    this.queue = { startedAt: this.now() };
+    this.sfx.play('chips');
+    this.changed();
+  }
+
+  cancelQueue() {
+    if (!this.queue) return;
+    this.queue = null;
+    this.profile.cancelMatch();
+    this.toast('Left the queue. Entry fee refunded.');
+  }
+
+  queueInfo() {
+    if (!this.queue) return null;
+    const elapsed = this.now() - this.queue.startedAt;
+    return { elapsed, fillIn: Math.max(0, Config.Competitive.QueueFillTime - elapsed), filling: elapsed >= Config.Competitive.QueueFillTime - 1 };
+  }
+
+  startRanked() {
+    this.queue = null;
+    this.modal = null;
+    this.sfx.play('matchfound');
+    this.startSession(new RankedSession({ profile: this.profile }));
+  }
+
+  playAgain() {
+    this.modal = null;
+    this.screen = 'competitive';
+    this.findMatch();
+  }
+
+  // ---- shop -----------------------------------------------------------------------------
+  shopCategory(cat) {
+    this.shop = { cat, page: 0, selected: null, confirming: false };
+    this.sfx.play('click');
+    this.changed();
+  }
+
+  shopSelect(id) {
+    this.shop.selected = id;
+    this.shop.confirming = false;
+    this.sfx.play('click');
+    this.changed();
   }
 
   buy(id) {
-    const res = this.wallet.purchase(id);
-    if (res.ok) {
-      this.sfx.coin();
-      this.applyCosmetics();
-      this.notify(`Purchased ${getItem(id).name}!`, '#7dff9b');
-    } else this.notify(res.reason, '#ff8a8a');
+    if (!this.shop.confirming) {
+      this.shop.confirming = true;
+      this.changed();
+      return;
+    }
+    this.shop.confirming = false;
+    const r = this.profile.purchase(id);
+    if (r.Ok) {
+      this.sfx.play('purchase');
+      this.toast(`Purchased ${getItem(id).Name}!`, 'gold');
+    } else this.toast(r.Error ?? 'Purchase failed.', 'error');
+    this.changed();
   }
 
   equip(id) {
-    if (this.wallet.equip(id)) this.applyCosmetics();
+    if (this.profile.equip(id)) {
+      this.sfx.play('equip');
+      this.applyCosmetics();
+    } else this.toast('Could not equip.', 'error');
     this.changed();
   }
 
-  // ---- Table lifecycle ---------------------------------------------------------
-  newBot(table, usedNames) {
-    const names = BOT_NAMES.filter((n) => !usedNames.includes(n));
-    const name = names[Math.floor(Math.random() * names.length)];
-    const keys = Object.keys(PERSONALITIES);
-    const personality = keys[Math.floor(Math.random() * keys.length)];
-    const steps = (table.maxBuyIn - table.minBuyIn) / table.bigBlind;
-    const stack = table.minBuyIn + Math.floor(Math.random() * (steps + 1)) * table.bigBlind;
-    return { id: `bot-${name}`, name, stack, isHuman: false, meta: { personality } };
+  // ---- settings -------------------------------------------------------------------------
+  toggleSetting(key) {
+    this.profile.setSetting(key, !this.profile.setting(key));
+    if (key === 'Sound') this.sfx.muted = !this.profile.setting('Sound');
+    if (key === 'FourColor') this.view.refreshCards?.();
+    this.sfx.play('click');
+    this.changed();
   }
 
-  joinTable(tableId) {
-    const table = TABLES.find((t) => t.id === tableId);
-    const stack = this.wallet.buyIn(table);
-    if (!stack) {
-      this.notify(`You need ${formatChips(table.minBuyIn)} chips to sit here.`, '#ff8a8a');
-      return;
-    }
-    this.sfx.chips();
-    this.table = table;
-    this.mode = 'table';
-    this.log = [];
-    this.leaveAfterHand = false;
-    this.awaitingRebuy = false;
-    this.topUpPending = false;
-    const game = new PokerGame({
-      smallBlind: table.smallBlind,
-      bigBlind: table.bigBlind,
-      onEvent: (ev) => this.queue.push({ ev, snap: game.snapshot() }),
+  // ---- table session ----------------------------------------------------------------------
+  startSession(session) {
+    this.session = session;
+    this.modal = null;
+    this.emotePicker = false;
+    this.history = false;
+    this.confirmAllIn = false;
+    const v = this.view;
+    v.setupSeats(session);
+    session.on('present', (ev, snap, opts) => v.render(snap, { ...opts, session }));
+    session.on('sfx', (name) => this.sfx.play(name));
+    session.on('win', (seat, effectId) => v.winEffect(seat, getItem(effectId)));
+    session.on('emote', (seat, id) => v.emote(seat, getItem(id)));
+    session.on('seatJoined', () => v.setupSeats(session, true));
+    session.on('seatLeft', () => v.setupSeats(session, true));
+    session.on('blindsUp', (b) => this.toast(`BLINDS UP  •  ${commas(b.smallBlind)} / ${commas(b.bigBlind)}`, 'gold'));
+    session.on('change', () => {
+      const l = session.legal();
+      if (l && !this.lastLegal) {
+        // New turn: default the raise to the Roblox "½ pot" style open.
+        this.raiseTo = l.raise ? Math.min(l.maxRaiseTo, Math.max(l.minRaiseTo, l.currentBet + Math.round((l.pot + l.toCall) * 0.5))) : 0;
+        this.confirmAllIn = false;
+      }
+      this.lastLegal = l;
+      this.changed();
     });
-    game.addPlayer({ id: 'you', name: 'You', stack, isHuman: true });
-    const used = [];
-    for (let i = 0; i < table.bots; i++) {
-      const b = this.newBot(table, used);
-      used.push(b.name);
-      game.addPlayer(b);
-    }
-    this.game = game;
-    this.view.setupSeats(game.players);
-    this.view.render(game.snapshot());
-    this.addLog(`Sat down at ${table.name} with ${formatChips(stack)} chips.`);
+    session.on('matchEnd', (result) => {
+      this.endSession();
+      this.screen = 'competitive';
+      this.modal = { type: 'results', result, shownAt: this.now() };
+      this.changed();
+    });
+    session.on('end', ({ cashedOut }) => {
+      this.endSession();
+      this.screen = 'casual';
+      this.toast(`Cashed out ${commas(cashedOut)} chips.`, 'gold');
+    });
+    v.render(session.snapshot(), { session });
+    session.start();
     this.changed();
-    this.startHand();
   }
 
-  leaveTable() {
-    const g = this.game;
-    if (!g) return;
-    const me = g.players[HUMAN];
-    if (g.isBetting && me.inHand && !me.folded) {
-      this.leaveAfterHand = !this.leaveAfterHand;
-      this.notify(this.leaveAfterHand ? 'You will leave after this hand.' : 'Staying at the table.');
-      return;
-    }
-    this.wallet.cashOut(me.stack);
-    this.notify(`Cashed out ${formatChips(me.stack)} chips.`, '#ffd36b');
-    this.game = null;
-    this.table = null;
-    this.queue = [];
-    this.awaitingHuman = false;
-    this.awaitingRebuy = false;
-    this.mode = 'lobby';
+  endSession() {
+    this.session?.stop();
+    this.session = null;
     this.view.clearTable();
     this.changed();
   }
 
-  rebuy() {
-    const g = this.game;
-    if (!g) return;
-    const me = g.players[HUMAN];
-    const amt = this.wallet.rebuy(this.table, me.stack);
-    if (!amt) {
-      this.notify('Not enough chips in your bank to rebuy.', '#ff8a8a');
-      return;
-    }
-    me.stack += amt;
-    this.sfx.chips();
-    this.addLog(`You add ${formatChips(amt)} chips.`);
-    this.view.render(g.snapshot());
-    if (this.awaitingRebuy) {
-      this.awaitingRebuy = false;
-      this.startHand();
-    }
+  requestLeave() {
+    const s = this.session;
+    if (!s) return;
+    if (s.mode === 'ranked') this.openModal({ type: 'confirm', title: 'FORFEIT MATCH?', body: `You'll finish ${s.alive().length}${['st', 'nd', 'rd'][s.alive().length - 1] ?? 'th'} and lose RP accordingly.`, yes: 'FORFEIT', action: () => s.forfeit() });
+    else if (s.leavingForfeits) this.openModal({ type: 'confirm', title: 'LEAVE TABLE?', body: `You'll forfeit the ${commas(s.human.totalBet)} chips you've put in this pot.`, yes: 'LEAVE', action: () => s.leave() });
+    else s.leave();
+  }
+
+  // ---- table actions (action bar) ------------------------------------------------------------
+  setRaise(v) {
+    const l = this.session?.legal();
+    if (!l?.raise) return;
+    const step = this.session.game.smallBlind;
+    let amt = Math.round(v / step) * step;
+    if (v >= l.maxRaiseTo) amt = l.maxRaiseTo;
+    this.raiseTo = Math.max(l.minRaiseTo, Math.min(l.maxRaiseTo, amt));
+    this.confirmAllIn = false;
     this.changed();
   }
 
-  toggleTopUp() {
-    if (!this.game) return;
-    const g = this.game;
-    if (!g.isBetting && !this.pumping) return this.rebuy();
-    this.topUpPending = !this.topUpPending;
-    this.changed();
-  }
-
-  startHand() {
-    const g = this.game;
-    if (!g.startHand()) {
-      this.addLog('Not enough players.');
-      return;
-    }
-    this.pump();
-  }
-
-  // ---- Human actions -----------------------------------------------------------
-  legal() {
-    if (!this.awaitingHuman || !this.game) return null;
-    return this.game.legalActions();
-  }
-
-  setRaise(amount) {
-    const l = this.legal();
+  raisePreset(kind) {
+    const l = this.session?.legal();
     if (!l?.raise) return;
-    this.raiseTo = Math.max(l.minRaiseTo, Math.min(l.maxRaiseTo, Math.round(amount)));
-    this.changed();
+    const potAfterCall = l.pot + l.toCall;
+    const v = { min: l.minRaiseTo, half: l.currentBet + potAfterCall * 0.5, threeq: l.currentBet + potAfterCall * 0.75, pot: l.currentBet + potAfterCall, max: l.maxRaiseTo }[kind];
+    this.setRaise(v);
   }
 
-  nudgeRaise(dir) {
-    const l = this.legal();
-    if (!l?.raise) return;
-    this.setRaise(this.raiseTo + dir * this.game.bigBlind);
-  }
-
-  potRaise(frac) {
-    const l = this.legal();
-    if (!l?.raise) return;
-    this.setRaise(l.currentBet + (l.pot + l.toCall) * frac);
-  }
-
-  humanAct(type) {
-    const l = this.legal();
+  act(type) {
+    const s = this.session;
+    const l = s?.legal();
     if (!l) return;
-    if (type === 'call' && !l.call) type = 'check';
-    if (type === 'check' && !l.check) return;
-    if (type === 'raise' && !l.raise) return;
-    this.awaitingHuman = false;
-    this.game.act(type === 'raise' ? { type, amount: this.raiseTo } : { type });
-    this.wallet.updateSeatedStack(this.game.players[HUMAN].stack);
-    this.changed();
-    this.pump();
-  }
-
-  humanHandName() {
-    const g = this.game;
-    if (!g) return '';
-    const me = g.players[HUMAN];
-    if (!me.inHand || me.hole.length < 2) return '';
-    return describeHand([...me.hole, ...g.board]);
-  }
-
-  // ---- Hand flow -----------------------------------------------------------------
-  delayFor(ev) {
-    const folded = this.game?.players[HUMAN].folded || !this.game?.players[HUMAN].inHand;
-    const f = (folded ? 0.6 : 1) / this.speed;
-    switch (ev.type) {
-      case 'handStart':
-        return 900 * f;
-      case 'action':
-        return 550 * f;
-      case 'street':
-        return (ev.runout ? 1400 : 750) * f;
-      default:
-        return 0;
-    }
-  }
-
-  present(ev, snap) {
-    const reveal = ev.type === 'handEnd' && ev.results.showdown;
-    const handDescriptions = {};
-    if (ev.type === 'handEnd') for (const [s, h] of Object.entries(ev.results.hands)) handDescriptions[s] = h.name;
-    this.view.render(snap, { reveal, humanSeat: HUMAN, handDescriptions });
-
-    switch (ev.type) {
-      case 'handStart':
-        this.addLog(`— Hand #${ev.handNumber} · ${snap.players[ev.dealer].name} deals —`);
-        break;
-      case 'action': {
-        const p = snap.players[ev.seat];
-        const a = ev.action;
-        const who = p.isHuman ? 'You' : p.name;
-        const verb = { fold: 'fold', check: 'check', call: `call ${formatChips(a.amount)}`, raise: `raise to ${formatChips(a.amount)}`, allin: `go ALL IN (${formatChips(p.bet)})` }[a.type];
-        this.addLog(`${who} ${p.isHuman ? verb : verb.replace(/^(\w+)/, (m) => (m === 'go' ? 'goes' : m + 's'))}`);
-        if (a.type === 'check') this.sfx.check();
-        else if (a.type !== 'fold') this.sfx.chips();
-        break;
-      }
-      case 'street': {
-        const name = { flop: 'Flop', turn: 'Turn', river: 'River' }[ev.phase];
-        this.addLog(`${name}: ${ev.board.map(prettyCard).join(' ')}`);
-        break;
-      }
-      case 'turn':
-        if (ev.seat === HUMAN) this.sfx.turn();
-        break;
-      case 'handEnd': {
-        const r = ev.results;
-        for (const [s, amt] of Object.entries(r.winnings)) {
-          const p = snap.players[s];
-          const how = r.showdown ? ` with ${r.hands[s].name}` : '';
-          this.addLog(`${p.isHuman ? 'You win' : p.name + ' wins'} ${formatChips(amt)}${how}`);
-        }
-        if (r.winnings[HUMAN]) this.sfx.win();
-        else this.sfx.chips();
-        break;
-      }
-    }
-  }
-
-  async pump() {
-    if (this.pumping) return;
-    this.pumping = true;
-    const g = this.game;
-    try {
-      while (this.game === g) {
-        while (this.queue.length && this.game === g) {
-          const { ev, snap } = this.queue.shift();
-          this.present(ev, snap);
-          await sleep(this.delayFor(ev));
-        }
-        if (this.game !== g) return;
-        if (g.isBetting) {
-          const p = g.players[g.toAct];
-          if (p.isHuman) {
-            const l = g.legalActions();
-            this.raiseTo = l.raise ? Math.min(l.maxRaiseTo, Math.max(l.minRaiseTo, l.currentBet + Math.round((l.pot + l.toCall) * 0.5))) : 0;
-            this.awaitingHuman = true;
-            this.changed();
-            return;
-          }
-          await sleep((450 + Math.random() * 700) / this.speed);
-          if (this.game !== g) return;
-          g.act(decideBotAction(g, { iterations: 200 }));
-          continue;
-        }
-        if (g.phase === PHASE.COMPLETE) {
-          const next = await this.afterHand(g);
-          if (next && this.game === g && g.startHand()) continue;
-          return;
-        }
-        return;
-      }
-    } finally {
-      this.pumping = false;
-    }
-  }
-
-  async afterHand(g) {
-    const me = g.players[HUMAN];
-    const r = g.results;
-    if (me.inHand) this.wallet.recordHand({ won: (r.winnings[HUMAN] || 0) > 0, net: r.net[HUMAN], potSize: r.potSize });
-    this.wallet.updateSeatedStack(me.stack);
-    await sleep((r.showdown ? 4200 : 2200) / this.speed);
-    if (this.game !== g) return false;
-
-    // Busted bots leave; fresh ones sit down.
-    g.players.forEach((p, i) => {
-      if (!p.isHuman && p.stack < g.bigBlind) {
-        const nb = this.newBot(this.table, g.players.map((q) => q.name));
-        this.addLog(`${p.name} is busted. ${nb.name} sits down.`);
-        g.replacePlayer(i, nb);
-      }
-    });
-
-    if (this.leaveAfterHand) {
-      this.leaveAfterHand = false;
-      this.leaveTable();
-      return false;
-    }
-    if (this.topUpPending) {
-      this.topUpPending = false;
-      const amt = this.wallet.rebuy(this.table, me.stack);
-      if (amt) {
-        me.stack += amt;
-        this.addLog(`You top up with ${formatChips(amt)} chips.`);
-      }
-    }
-    if (me.stack <= 0) {
-      this.awaitingRebuy = true;
-      this.view.render(g.snapshot(), { humanSeat: HUMAN });
-      this.addLog('You are out of chips!');
+    const me = s.human;
+    const allIn = (type === 'raise' && this.raiseTo >= l.maxRaiseTo) || (type === 'call' && l.toCall >= me.stack);
+    if (allIn && this.profile.setting('ConfirmAllIn') && !this.confirmAllIn) {
+      this.confirmAllIn = type;
       this.changed();
-      return false;
+      return;
     }
-    this.view.render(g.snapshot(), { humanSeat: HUMAN });
-    return true;
+    this.confirmAllIn = false;
+    s.humanAct(type, this.raiseTo);
   }
 
-  update() {
-    if (this.toast && performance.now() > this.toast.until) {
-      this.toast = null;
+  sendEmote(id) {
+    this.session?.showEmote(0, id);
+    this.emotePicker = false;
+    this.changed();
+  }
+
+  // ---- per frame ---------------------------------------------------------------------------
+  tick() {
+    const t = this.now();
+    this.session?.tick();
+    if (this.queue && t - this.queue.startedAt >= Config.Competitive.QueueFillTime) this.startRanked();
+    if (this.toasts.some((x) => x.until < t)) {
+      this.toasts = this.toasts.filter((x) => x.until >= t);
       this.changed();
     }
   }
 }
-
-export { HUMAN };

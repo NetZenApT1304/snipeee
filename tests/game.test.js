@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PokerGame, PHASE } from '../src/poker/game.js';
 import { parseCards } from '../src/poker/cards.js';
-import { decideBotAction } from '../src/poker/bot.js';
+import { BotBrain, makeBot, STYLES } from '../src/poker/bot.js';
 
 function seededRng(seed = 1) {
   let s = seed >>> 0;
@@ -129,18 +129,56 @@ test('short all-in raise does not re-open betting', () => {
 test('chips are conserved across many bot-played hands', () => {
   const rng = seededRng(42);
   const g = new PokerGame({ smallBlind: 10, bigBlind: 20, rng });
-  const personas = ['rock', 'shark', 'maniac', 'station', 'shark'];
-  personas.forEach((personality, i) => g.addPlayer({ id: `b${i}`, name: `B${i}`, stack: 2000, meta: { personality } }));
+  const brains = [];
+  for (let i = 0; i < 5; i++) {
+    const b = makeBot({ skill: i / 4, stack: 2000, rng });
+    g.addPlayer(b);
+    brains.push(b.meta.brain);
+  }
   const start = 10000;
   for (let h = 0; h < 120; h++) {
     if (!g.startHand()) break;
     let guard = 0;
     while (g.isBetting) {
-      g.act(decideBotAction(g, { rng, iterations: 30 }));
+      const brain = brains[g.toAct];
+      g.act(brain.decide(g));
       assert.ok(++guard < 200, 'betting round did not terminate');
     }
     assert.equal(g.players.reduce((s, p) => s + p.stack, 0), start);
     assert.ok(g.players.every((p) => p.stack >= 0));
   }
   assert.equal(total(g), start);
+});
+
+test('uncalled bet is returned, not counted as winnings', () => {
+  const g = makeGame([1000, 1000, 1000]);
+  g.startHand();
+  g.act({ type: 'raise', amount: 300 });
+  g.act({ type: 'fold' });
+  g.act({ type: 'fold' });
+  assert.deepEqual(g.results.refund, { seat: 0, amount: 280 });
+  assert.equal(g.results.winnings[0], 50); // 20 (own) + 10 SB + 20 BB
+  assert.equal(g.players[0].stack, 1030);
+});
+
+test('empty and sitting-out seats are skipped', () => {
+  const g = makeGame([1000, 1000, 1000, 1000]);
+  g.vacate(1);
+  g.players[3].sittingOut = true;
+  g.startHand();
+  assert.equal(g.players.filter((p) => p.inHand).length, 2);
+  assert.equal(g.players[1].hole.length, 0);
+  assert.equal(g.players[3].hole.length, 0);
+});
+
+test('bot brains always return a legal action', () => {
+  const rng = seededRng(3);
+  for (const style of STYLES) {
+    const g = makeGame([800, 800, 800]);
+    g.startHand();
+    const brain = new BotBrain(0.5, rng, style);
+    let guard = 0;
+    while (g.isBetting && guard++ < 100) g.act(brain.decide(g));
+    assert.equal(g.phase, PHASE.COMPLETE);
+  }
 });
