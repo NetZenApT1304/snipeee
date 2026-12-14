@@ -16,6 +16,20 @@ function memoryStorage() {
   return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) };
 }
 
+/** localStorage if usable (it can be missing or throw in sandboxed frames), else memory. */
+function defaultStorage() {
+  try {
+    const ls = globalThis.localStorage;
+    if (ls) {
+      ls.setItem('vrpoker.probe', '1');
+      return ls;
+    }
+  } catch {
+    /* fall through */
+  }
+  return memoryStorage();
+}
+
 function defaultState() {
   return {
     chips: STARTING_CHIPS,
@@ -29,7 +43,7 @@ function defaultState() {
 }
 
 export class Wallet {
-  constructor({ storage = globalThis.localStorage ?? memoryStorage(), now = () => Date.now() } = {}) {
+  constructor({ storage = defaultStorage(), now = () => Date.now() } = {}) {
     this.storage = storage;
     this.now = now;
     this.listeners = new Set();
@@ -58,7 +72,11 @@ export class Wallet {
 
   save() {
     this.state.stats.peakChips = Math.max(this.state.stats.peakChips, this.netWorth);
-    this.storage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+    try {
+      this.storage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+    } catch {
+      /* storage full or blocked: keep playing in memory */
+    }
     for (const fn of this.listeners) fn(this.state);
   }
 
