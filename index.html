@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VR Hold'em</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #0b0d16;
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+      }
+      #app canvas {
+        display: block;
+        touch-action: none;
+      }
+      #help {
+        position: fixed;
+        left: 16px;
+        top: 14px;
+        color: #cfd6e6;
+        font-size: 13px;
+        line-height: 1.5;
+        background: rgba(10, 14, 26, 0.7);
+        border: 1px solid rgba(255, 211, 107, 0.3);
+        border-radius: 10px;
+        padding: 10px 14px;
+        pointer-events: none;
+        user-select: none;
+      }
+      #help b {
+        color: #ffd36b;
+      }
+      body.in-vr #help {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="help">
+      <b>VR Hold'em</b> — put on a headset and press <b>ENTER VR</b>, or play here.<br />
+      Drag to look · Click buttons · Keys: <b>F</b> fold · <b>C</b>/Space check/call · <b>R</b> raise · <b>↑↓</b> size · <b>A</b> all-in<br />
+      VR: point a controller and pull the trigger (or pinch with hand tracking).
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
