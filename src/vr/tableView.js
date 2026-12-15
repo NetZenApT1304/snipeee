@@ -10,6 +10,10 @@ import { getItem, DEFAULTS } from '../shared/catalog.js';
 import { Config } from '../shared/config.js';
 import { commas, short, ordinal } from '../shared/format.js';
 import { C, rr, drawAvatar, drawFrameRing, FONT, alpha, goldText } from '../ui/art.js';
+import { Avatar, lookFor } from './avatar.js';
+import { buildPokerTable } from './tableModel.js';
+import { bakeChildren } from './bake.js';
+import { leatherTexture, woodTexture, noiseTexture, deckEdgeTexture } from './proceduralTextures.js';
 
 const RX = 1.25;
 const RZ = 0.78;
@@ -18,9 +22,11 @@ const CARD_W = 0.09;
 const CARD_H = 0.126;
 const CHIP_R = 0.019;
 const CHIP_H = 0.0036;
-const DECK_POS = new THREE.Vector3(0, FELT_Y + 0.02, -0.5);
+const DECK_POS = new THREE.Vector3(0.34, FELT_Y + 0.03, -0.36);
 const POT_POS = new THREE.Vector3(0, FELT_Y, -0.22);
-const SKIN = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#ffdbac'];
+const BOARD_CENTER = new THREE.Vector3(0, FELT_Y + 0.05, 0.02);
+const YOUR_HEAD = new THREE.Vector3(0, 1.3, 1.35);
+const ACTION_GESTURE = { bet: 'bet', raise: 'raise', call: 'call', allin: 'allin', check: 'check', fold: 'fold' };
 
 // Seat 0 (you) at the front; seats 1..5 spread around the far side.
 export function seatAngle(i) {
@@ -36,6 +42,42 @@ function seatPoint(i, scale, y = FELT_Y) {
 function seatTangent(i) {
   const a = seatAngle(i);
   return new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+}
+/** Point on the rail for a seat, and the outward normal there. */
+function railPoint(i, out = 0.07) {
+  const a = seatAngle(i);
+  const ex = -Math.sin(a);
+  const ez = Math.cos(a);
+  const n = new THREE.Vector3(ex / RX, 0, ez / RZ).normalize();
+  return { p: new THREE.Vector3(ex * (RX + out), FELT_Y, ez * (RZ + out)), n };
+}
+/** Where a seated player's chair goes, facing the middle of the table. */
+function chairPlacement(i) {
+  const { p, n } = railPoint(i);
+  return { pos: p.clone().addScaledVector(n, 0.44).setY(0), rotY: Math.atan2(-n.x, -n.z) };
+}
+
+/** Rounded playing card: separate front and back faces plus a thin white edge. */
+function cardGeometries(w, h, r = 0.009) {
+  const shape = new THREE.Shape();
+  shape.moveTo(-w / 2 + r, -h / 2);
+  shape.lineTo(w / 2 - r, -h / 2);
+  shape.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r);
+  shape.lineTo(w / 2, h / 2 - r);
+  shape.quadraticCurveTo(w / 2, h / 2, w / 2 - r, h / 2);
+  shape.lineTo(-w / 2 + r, h / 2);
+  shape.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - r);
+  shape.lineTo(-w / 2, -h / 2 + r);
+  shape.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2);
+  const face = new THREE.ShapeGeometry(shape, 4);
+  const uv = face.attributes.uv;
+  const pos = face.attributes.position;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / w + 0.5, pos.getY(i) / h + 0.5);
+  const T = 0.0006;
+  const front = face.clone().translate(0, 0, T / 2 + 0.00002);
+  const back = face.clone().rotateY(Math.PI).translate(0, 0, -T / 2 - 0.00002);
+  const edge = new THREE.ExtrudeGeometry(shape, { depth: T, bevelEnabled: false, curveSegments: 4 }).translate(0, 0, -T / 2);
+  return { front, back, edge };
 }
 
 function actionText(a) {
@@ -56,9 +98,12 @@ export class TableView {
     this.time = 0;
     this.session = null;
     this.lastSnap = null;
-    this.chipGeo = new THREE.CylinderGeometry(CHIP_R, CHIP_R, CHIP_H, 24);
-    this.cardGeo = new THREE.PlaneGeometry(CARD_W, CARD_H);
+    this.chipGeo = new THREE.CylinderGeometry(CHIP_R, CHIP_R, CHIP_H, 32);
+    this.cardGeo = cardGeometries(CARD_W, CARD_H);
+    this.cardEdgeMat = new THREE.MeshStandardMaterial({ color: '#f2efe8', roughness: 0.6 });
     this.buildTable();
+    this.buildDeck();
+    this.buildIdleChairs();
 
     this.potStack = this.makeStackHolder(POT_POS);
     this.potLabel = new CanvasSprite({ width: 0.36, height: 0.09, px: 400 });
@@ -79,17 +124,32 @@ export class TableView {
     const dTop = document.createElement('canvas');
     dTop.width = dTop.height = 128;
     const dc = dTop.getContext('2d');
-    dc.fillStyle = '#f5f5f5';
-    dc.fillRect(0, 0, 128, 128);
+    dTop.width = dTop.height = 256;
+    dc.fillStyle = '#f7f5ef';
+    dc.fillRect(0, 0, 256, 256);
+    dc.strokeStyle = '#c9a24a';
+    dc.lineWidth = 10;
+    dc.beginPath();
+    dc.arc(128, 128, 112, 0, Math.PI * 2);
+    dc.stroke();
     dc.fillStyle = '#111';
-    dc.font = `900 70px ${FONT}`;
+    dc.font = `900 120px ${FONT}`;
     dc.textAlign = 'center';
     dc.textBaseline = 'middle';
-    dc.fillText('D', 64, 68);
+    dc.fillText('D', 128, 132);
+    dc.font = `900 26px ${FONT}`;
+    for (const [k, ch] of [...'DEALER'].entries()) {
+      dc.save();
+      dc.translate(128, 128);
+      dc.rotate(-0.75 + k * 0.3);
+      dc.fillText(ch, 0, -82);
+      dc.restore();
+    }
     const dTex = new THREE.CanvasTexture(dTop);
     dTex.colorSpace = THREE.SRGBColorSpace;
-    const white = new THREE.MeshStandardMaterial({ color: '#dddddd' });
-    this.dealerButton = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.008, 32), [white, new THREE.MeshStandardMaterial({ map: dTex }), white]);
+    const white = new THREE.MeshStandardMaterial({ color: '#e8e4da', roughness: 0.35 });
+    this.dealerButton = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.038, 0.012, 40), [white, new THREE.MeshStandardMaterial({ map: dTex, roughness: 0.3 }), white]);
+    this.dealerButton.castShadow = true;
     this.dealerButton.visible = false;
     this.dealerTarget = new THREE.Vector3();
     this.root.add(this.dealerButton);
@@ -108,43 +168,69 @@ export class TableView {
     this.feltTex = new THREE.CanvasTexture(this.feltCanvas);
     this.feltTex.colorSpace = THREE.SRGBColorSpace;
     this.feltTex.anisotropy = 8;
-    this.railMat = new THREE.MeshStandardMaterial({ color: '#462819', roughness: 0.35 });
-    this.woodMat = new THREE.MeshStandardMaterial({ color: '#3a2214', roughness: 0.45, metalness: 0.1 });
-    this.accentMat = new THREE.MeshStandardMaterial({ color: '#c89650', roughness: 0.3, metalness: 0.6 });
-    this.glowMat = new THREE.MeshBasicMaterial({ color: '#00f0ff', transparent: true, opacity: 0.9 });
-    const feltMat = new THREE.MeshStandardMaterial({ map: this.feltTex, roughness: 0.95 });
-
-    const felt = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.04, 96), [this.woodMat, feltMat, this.woodMat]);
-    felt.scale.set(RX, 1, RZ);
-    felt.position.y = FELT_Y - 0.02;
-    const apron = new THREE.Mesh(new THREE.CylinderGeometry(1, 0.96, 0.1, 96), this.woodMat);
-    apron.scale.set(RX + 0.05, 1, RZ + 0.05);
-    apron.position.y = FELT_Y - 0.07;
-    const rail = new THREE.Mesh(new THREE.TorusGeometry(1, 0.055, 16, 128), this.railMat);
-    rail.rotation.x = Math.PI / 2;
-    rail.scale.set(RX + 0.03, RZ + 0.03, 1);
-    rail.position.y = FELT_Y + 0.01;
-    const accent = new THREE.Mesh(new THREE.TorusGeometry(1, 0.006, 8, 128), this.accentMat);
-    accent.rotation.x = Math.PI / 2;
-    accent.scale.set(RX - 0.03, RZ - 0.03, 1);
-    accent.position.y = FELT_Y + 0.035;
-    this.glow = new THREE.Mesh(new THREE.TorusGeometry(1, 0.008, 8, 128), this.glowMat);
-    this.glow.rotation.x = Math.PI / 2;
-    this.glow.scale.set(RX + 0.09, RZ + 0.09, 1);
-    this.glow.position.y = FELT_Y + 0.02;
+    // neutral-toned leather and inlay so the equipped felt can tint them
+    this.railMat = new THREE.MeshStandardMaterial({ map: leatherTexture('#9a9a9a'), roughness: 0.42 });
+    this.woodMat = new THREE.MeshStandardMaterial({ map: woodTexture({ base: '#4a2814', dark: '#24100a', light: '#6e4024', seed: 12 }), roughness: 0.32, metalness: 0.05 });
+    this.accentMat = new THREE.MeshStandardMaterial({ color: '#c89650', roughness: 0.28, metalness: 0.85 });
+    this.glowMat = new THREE.MeshBasicMaterial({ color: '#00f0ff', toneMapped: false });
+    this.feltMat = new THREE.MeshStandardMaterial({ map: this.feltTex, roughness: 0.96, bumpMap: noiseTexture(256, 17).texture, bumpScale: 0.8 });
+    const cups = [];
+    for (let i = 0; i < SEATS; i++) {
+      const a = seatAngle(i) + (i === 0 ? 0.28 : 0.2);
+      cups.push({ x: -Math.sin(a) * (RX - 0.045), z: Math.cos(a) * (RZ - 0.045) });
+    }
+    const model = buildPokerTable({ RX, RZ, feltY: FELT_Y, felt: this.feltMat, rail: this.railMat, wood: this.woodMat, accent: this.accentMat, glow: this.glowMat, lip: new THREE.MeshStandardMaterial({ color: '#1a0e08', roughness: 0.8 }), cups });
+    this.glow = model.glow;
+    bakeChildren(model.group, new Set([model.glow, model.felt]));
     this.glowLight = new THREE.PointLight('#00f0ff', 0, 3, 2);
-    this.glowLight.position.set(0, FELT_Y + 0.3, 0);
-    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.4, FELT_Y - 0.1, 32), this.woodMat);
-    pedestal.position.y = (FELT_Y - 0.1) / 2;
-    this.root.add(felt, apron, rail, accent, this.glow, this.glowLight, pedestal);
+    this.glowLight.position.set(0, FELT_Y - 0.3, 0);
+    this.root.add(model.group, this.glowLight);
     this.setFelt(getItem(DEFAULTS.Felt));
+  }
+
+  /** The deck sits on the felt; dealt cards fly from it. */
+  buildDeck() {
+    const edge = new THREE.MeshStandardMaterial({ map: deckEdgeTexture(), roughness: 0.7 });
+    this.deckTop = new THREE.MeshStandardMaterial({ roughness: 0.5 });
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(CARD_W, 0.022, CARD_H), [edge, edge, this.deckTop, edge, edge, edge]);
+    deck.position.set(DECK_POS.x, FELT_Y + 0.011, DECK_POS.z);
+    deck.rotation.y = 0.35;
+    deck.castShadow = true;
+    this.deck = deck;
+    this.root.add(deck);
+    this.setDeckBack(getItem(DEFAULTS.CardBack));
+  }
+
+  setDeckBack(item) {
+    if (this.deckBackId === item.Id) return;
+    this.deckBackId = item.Id;
+    this.deckTop.map = cardBackTexture(item);
+    this.deckTop.needsUpdate = true;
+  }
+
+  /** Empty chairs around the table while you're in the menus. */
+  buildIdleChairs() {
+    this.idleChairs = new THREE.Group();
+    for (let i = 1; i < SEATS; i++) this.idleChairs.add(this.makeChair(i));
+    this.root.add(this.idleChairs);
+  }
+
+  makeChair(i) {
+    const chair = Object.create(Avatar.prototype);
+    chair.detail = 'high';
+    chair.root = new THREE.Group();
+    chair.buildChair();
+    const { pos, rotY } = chairPlacement(i);
+    chair.root.position.copy(pos);
+    chair.root.rotation.y = rotY;
+    return chair.root;
   }
 
   setFelt(item) {
     const d = item.Data;
     drawFelt(this.feltCanvas.getContext('2d'), this.feltCanvas.width, item);
     this.feltTex.needsUpdate = true;
-    this.railMat.color.set(d.Rail);
+    this.railMat.color.set(d.Rail).multiplyScalar(1.6);
     this.accentMat.color.set(d.RailAccent);
     this.glow.visible = !!d.Glow;
     if (d.Glow) {
@@ -164,15 +250,17 @@ export class TableView {
     this.session = session;
     for (const s of this.seats) this.root.remove(s.group);
     this.seats = [];
+    this.idleChairs.visible = false;
     if (!keepCards) for (const slot of this.slots.values()) slot.group.visible = false;
     session.game.players.forEach((p, i) => {
       const group = new THREE.Group();
-      const seat = { group, avatar: null, plate: null, bubble: null, empty: p.empty, playerId: p.id };
+      const seat = { group, avatar: null, person: null, plate: null, bubble: null, empty: p.empty, playerId: p.id, lastActionKey: null, peekAt: 0, holeKey: '', reacted: 0 };
       seat.betStack = this.makeStackHolder(seatPoint(i, 0.5), group);
       seat.stack = this.makeStackHolder(seatPoint(i, 0.84).add(seatTangent(i).multiplyScalar(i === 0 ? 0.24 : -0.2)), group);
       if (i !== 0) {
-        const pos = seatPoint(i, 1.4, 0);
+        const { pos, rotY } = chairPlacement(i);
         if (p.empty) {
+          group.add(this.makeChair(i));
           const open = new CanvasSprite({ width: 0.34, height: 0.1, px: 340 });
           open.position.copy(seatPoint(i, 0.74, FELT_Y + 0.06));
           open.paint('open', (ctx, w, h) => {
@@ -191,10 +279,12 @@ export class TableView {
           });
           group.add(open);
         } else {
-          seat.avatar = this.makeAvatar(i, p);
-          seat.avatar.position.copy(pos);
-          seat.avatar.rotation.y = Math.PI - seatAngle(i);
-          group.add(seat.avatar);
+          seat.person = this.makePerson(i, p);
+          seat.person.root.position.copy(pos);
+          seat.person.root.rotation.y = rotY;
+          group.add(seat.person.root);
+          seat.avatar = seat.person.root;
+          this.placeSpots(i, seat);
           seat.plate = new CanvasSprite({ width: 0.74, height: 0.3, px: 620 });
           seat.plate.position.set(pos.x, 1.78, pos.z);
           group.add(seat.plate);
@@ -210,55 +300,35 @@ export class TableView {
     if (this.lastSnap) this.render(session.game.snapshot(), this.lastOpts);
   }
 
-  makeAvatar(i, p) {
-    const g = new THREE.Group();
-    const color = p.meta.color ?? '#488eff';
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.32, 6, 16), new THREE.MeshStandardMaterial({ color, roughness: 0.7 }));
-    body.position.y = 0.98;
-    body.scale.z = 0.75;
-    const headMat = new THREE.MeshStandardMaterial({ color: SKIN[(p.name.length * 3 + i) % SKIN.length], roughness: 0.8 });
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 24, 16), headMat);
-    head.position.y = 1.38;
-    const eyeMat = new THREE.MeshBasicMaterial({ color: '#111' });
-    for (const dx of [-0.04, 0.04]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 6), eyeMat);
-      eye.position.set(dx, 0.02, 0.105);
-      head.add(eye);
-    }
-    const style = p.meta.style ?? '';
-    if (['Rock', 'TAG', 'Solid'].includes(style)) {
-      const shades = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.035, 0.02), new THREE.MeshStandardMaterial({ color: '#050505', metalness: 0.8, roughness: 0.2 }));
-      shades.position.set(0, 0.025, 0.105);
-      head.add(shades);
-    } else {
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#222' }));
-      cap.position.y = 0.02;
-      const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.01, 16, 1, false, -Math.PI / 2, Math.PI), new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.85 }));
-      visor.position.set(0, 0.03, 0.07);
-      head.add(cap, visor);
-    }
-    // Avatar frame: a ring behind the head in the frame's colours (crown for Inferno).
-    const frame = getItem(p.meta.cosmetics?.Frame ?? DEFAULTS.Frame);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.004 + frame.Data.Thickness * 0.0016, 8, 48), new THREE.MeshBasicMaterial({ color: frame.Data.Colors[0] }));
-    ring.position.set(0, 1.38, -0.05);
-    g.userData.ring = ring;
-    g.userData.frame = frame;
+  /** A seated bot: detailed person + their avatar frame as a halo (crown for crowned frames). */
+  makePerson(i, p) {
+    const person = new Avatar(lookFor(p.name, p.meta?.style, p.meta?.color ?? '#488eff'));
+    const frame = getItem(p.meta?.cosmetics?.Frame ?? DEFAULTS.Frame);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.003 + frame.Data.Thickness * 0.0014, 8, 56), new THREE.MeshBasicMaterial({ color: frame.Data.Colors[0], toneMapped: false }));
+    ring.position.set(0, 0.02, -0.075);
+    person.head.add(ring);
+    person.frame = frame;
+    person.ring = ring;
     if (frame.Data.Crown) {
-      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.06, 5, 1, true), new THREE.MeshStandardMaterial({ color: '#ffcf3a', metalness: 0.8, roughness: 0.25, side: THREE.DoubleSide }));
-      crown.position.y = 0.14;
-      head.add(crown);
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.07, 0.05, 5, 1, true), new THREE.MeshStandardMaterial({ color: '#ffcf3a', metalness: 0.9, roughness: 0.2, side: THREE.DoubleSide }));
+      crown.position.y = 0.13;
+      person.head.add(crown);
     }
-    const chairMat = new THREE.MeshStandardMaterial({ color: '#3a1f12', roughness: 0.6 });
-    const seatMesh = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.06, 0.45), chairMat);
-    seatMesh.position.y = 0.58;
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.6, 0.06), chairMat);
-    back.position.set(0, 0.9, -0.24);
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.12, 0.56, 12), chairMat);
-    leg.position.y = 0.28;
-    g.add(body, head, ring, seatMesh, back, leg);
-    g.userData.head = head;
-    g.userData.mats = [body.material, headMat];
-    return g;
+    return person;
+  }
+
+  /** Tell a seated person where their rail, cards, bet line and stack are (in their own space). */
+  placeSpots(i, seat) {
+    const root = seat.person.root;
+    root.updateWorldMatrix(true, false);
+    const local = (v) => root.worldToLocal(v.clone());
+    const { p } = railPoint(i, 0.06);
+    seat.person.setSpots({
+      rest: local(p.setY(FELT_Y + 0.075)),
+      cards: local(seatPoint(i, 0.74, FELT_Y + 0.012)),
+      bet: local(seatPoint(i, 0.52, FELT_Y + 0.012)),
+      stack: local(seat.stack.group.position.clone().setY(FELT_Y + 0.03)),
+    });
   }
 
   // ---------------------------------------------------------------- chips
@@ -287,16 +357,28 @@ export class TableView {
       }
     });
     const offsets = [[0, 0], [1, 0], [0.5, 0.87], [-0.5, 0.87], [-1, 0], [-0.5, -0.87], [0.5, -0.87]];
+    // One instanced mesh per denomination: a whole stack costs a few draw calls.
+    const byDenom = new Map();
     columns.slice(0, 7).forEach((col, ci) => {
+      if (!byDenom.has(col.di)) byDenom.set(col.di, []);
       const [ox, oz] = offsets[ci];
-      const mats = chipMaterials(setItem, col.di);
       for (let k = 0; k < col.count; k++) {
-        const chip = new THREE.Mesh(this.chipGeo, mats);
-        chip.position.set(ox * CHIP_R * 2.15 + Math.sin(k * 7.1) * 0.0008, CHIP_H * (k + 0.5) + 0.001, oz * CHIP_R * 2.15);
-        chip.rotation.y = k * 1.3;
-        holder.group.add(chip);
+        // slightly messy stacks, like real ones
+        const jitter = Math.sin(k * 7.1 + ci) * 0.0009;
+        byDenom.get(col.di).push(new THREE.Matrix4().compose(
+          new THREE.Vector3(ox * CHIP_R * 2.15 + jitter, CHIP_H * (k + 0.5) + 0.001, oz * CHIP_R * 2.15 + Math.cos(k * 5.3) * 0.0007),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(0, k * 1.3, 0)),
+          new THREE.Vector3(1, 1, 1),
+        ));
       }
     });
+    for (const [di, mats] of byDenom) {
+      const inst = new THREE.InstancedMesh(this.chipGeo, chipMaterials(setItem, di), mats.length);
+      mats.forEach((m, k) => inst.setMatrixAt(k, m));
+      inst.castShadow = true;
+      inst.receiveShadow = true;
+      holder.group.add(inst);
+    }
   }
 
   /** Move a holder's chips to a world position (bets into the pot, pot to the winner). */
@@ -323,10 +405,11 @@ export class TableView {
     let slot = this.slots.get(key);
     if (!slot) {
       const group = new THREE.Group();
-      const front = new THREE.Mesh(this.cardGeo, new THREE.MeshStandardMaterial({ roughness: 0.55 }));
-      const back = new THREE.Mesh(this.cardGeo, new THREE.MeshStandardMaterial({ roughness: 0.55 }));
-      back.rotation.y = Math.PI;
-      group.add(front, back);
+      const front = new THREE.Mesh(this.cardGeo.front, new THREE.MeshStandardMaterial({ roughness: 0.42 }));
+      const back = new THREE.Mesh(this.cardGeo.back, new THREE.MeshStandardMaterial({ roughness: 0.42 }));
+      const edge = new THREE.Mesh(this.cardGeo.edge, this.cardEdgeMat);
+      for (const m of [front, back, edge]) m.castShadow = true;
+      group.add(front, back, edge);
       group.visible = false;
       this.root.add(group);
       slot = { group, front, back, cardKey: null, backId: null, targetPos: new THREE.Vector3(), targetQuat: new THREE.Quaternion() };
@@ -424,14 +507,9 @@ export class TableView {
       this.setStack(seat.stack, p.stack, set);
 
       if (seat.plate) this.paintPlate(i, p, snap, results);
-      if (seat.avatar) {
-        const dim = p.folded || p.meta?.eliminated || p.sittingOut;
-        for (const m of seat.avatar.userData.mats) {
-          m.transparent = dim;
-          m.opacity = dim ? 0.45 : 1;
-        }
-      }
+      if (seat.person) this.direct(i, seat, p, snap, prev);
     });
+    if (session) this.setDeckBack(getItem(session.profile.equipped('CardBack') ?? DEFAULTS.CardBack));
 
     // Pot: at hand end it flies to the winner(s).
     const potSet = getItem(session?.profile.equipped('ChipSet') ?? DEFAULTS.ChipSet);
@@ -461,6 +539,68 @@ export class TableView {
     }
     this.toAct = snap.toAct;
     this.paintBanner(snap);
+  }
+
+  /** Drive a seated person from the table state: gestures, mood, gaze. */
+  direct(i, seat, p, snap, prev) {
+    const person = seat.person;
+    const out = !!p.meta?.eliminated;
+    person.folded = p.folded && p.inHand;
+    person.sittingOut = !!p.sittingOut;
+    person.setThinking(snap.toAct === i && ['preflop', 'flop', 'turn', 'river'].includes(snap.phase));
+    // a fresh action from this player → matching gesture
+    const a = p.lastAction;
+    const key = a ? `${snap.handNumber}:${a.type}:${a.amount ?? 0}:${p.bet}` : null;
+    if (key && key !== seat.lastActionKey) {
+      seat.lastActionKey = key;
+      const g = ACTION_GESTURE[a.type];
+      if (g) person.play(g);
+    }
+    // newly dealt hole cards → look at them a moment later
+    const holeKey = p.hole.length === 2 ? `${snap.handNumber}` : '';
+    if (holeKey && holeKey !== seat.holeKey) {
+      seat.holeKey = holeKey;
+      seat.peekAt = this.time + 0.6 + i * 0.25 + Math.random() * 0.8;
+    }
+    // hand over → winners celebrate, showdown losers sag, the eliminated slump and leave
+    const r = snap.results;
+    if (snap.phase === 'complete' && r && seat.reacted !== snap.handNumber) {
+      seat.reacted = snap.handNumber;
+      if (r.winnings[i]) person.play('win');
+      else if (out && !seat.busted) {
+        // slump, then get up and leave an empty chair behind
+        seat.busted = true;
+        person.play('bust');
+        setTimeout(() => {
+          if (!this.seats.includes(seat)) return;
+          person.root.visible = false;
+          seat.group.add(this.makeChair(i));
+        }, 2800);
+      } else if (r.showdown && p.inHand && !p.folded) person.play('lose');
+    }
+  }
+
+  /** Where every seated person should be looking right now. */
+  updateGaze(snap) {
+    if (!snap) return;
+    let focus = BOARD_CENTER;
+    const actor = snap.toAct;
+    if (snap.phase === 'complete' && snap.results) {
+      const w = Number(Object.keys(snap.results.winnings)[0]);
+      focus = w === 0 ? YOUR_HEAD : this.headOf(w) ?? BOARD_CENTER;
+    } else if (actor === 0) focus = YOUR_HEAD;
+    else if (actor > 0) focus = this.headOf(actor) ?? BOARD_CENTER;
+    this.seats.forEach((seat, i) => {
+      if (!seat.person) return;
+      if (i === actor && snap.phase !== 'complete') seat.person.lookTarget = seatPoint(i, 0.6, FELT_Y);
+      else seat.person.lookTarget = focus;
+    });
+  }
+
+  headOf(i) {
+    const person = this.seats[i]?.person;
+    if (!person) return null;
+    return person.head.getWorldPosition(new THREE.Vector3());
   }
 
   paintPlate(i, p, snap, results) {
@@ -525,7 +665,9 @@ export class TableView {
       g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g;
       ctx.fillRect(0, 20, w, h - 40);
-      goldText(ctx, b.title, w / 2, h * 0.55, 96, { align: 'center', colors: b.you ? undefined : ['#ffffff', '#e8ecff', '#b8c0e0'], outline: 'rgba(0,0,0,0.7)' });
+      ctx.font = `900 96px ${FONT}`;
+      const size = Math.min(96, Math.floor((96 * w * 0.86) / Math.max(1, ctx.measureText(b.title).width)));
+      goldText(ctx, b.title, w / 2, h * 0.55, size, { align: 'center', colors: b.you ? undefined : ['#ffffff', '#e8ecff', '#b8c0e0'], outline: 'rgba(0,0,0,0.7)' });
       ctx.fillStyle = C.Text;
       ctx.font = `800 40px ${FONT}`;
       ctx.textAlign = 'center';
@@ -538,6 +680,7 @@ export class TableView {
     const d = item.Data;
     const sprite = seat === 0 ? this.youBubble : this.seats[seat]?.bubble;
     if (!sprite) return;
+    this.seats[seat]?.person?.play('emote');
     sprite.visible = true;
     sprite.userData.until = this.time + 3;
     sprite.userData.pop = 0;
@@ -563,7 +706,7 @@ export class TableView {
 
   winEffect(seat, item) {
     const d = item.Data;
-    const origin = seat === 0 ? new THREE.Vector3(0, FELT_Y + 0.1, 0.45) : seatPoint(seat, 1.2, 1.35);
+    const origin = seat === 0 ? new THREE.Vector3(0, FELT_Y + 0.1, 0.45) : (this.headOf(seat) ?? seatPoint(seat, 1.2, 1.35));
     const scale = d.Spread / 1000; // Roblox pixels -> metres (roughly)
     for (let i = 0; i < d.Count; i++) {
       const mat = new THREE.SpriteMaterial({ map: glyphTexture(d.Symbols[i % d.Symbols.length], d.Colors[i % d.Colors.length]), transparent: true, depthWrite: false });
@@ -588,7 +731,9 @@ export class TableView {
   clearTable() {
     this.hideAllCards();
     for (const s of this.seats) this.root.remove(s.group);
+    for (const s of this.seats) s.person?.dispose();
     this.seats = [];
+    this.idleChairs.visible = true;
     this.potStack.group.clear();
     this.potStack.amount = 0;
     this.potLabel.visible = false;
@@ -667,11 +812,17 @@ export class TableView {
     } else this.timerRing.visible = false;
 
     this.seats.forEach((seat, i) => {
-      if (seat.avatar) {
-        seat.avatar.userData.head.position.y = 1.38 + Math.sin(this.time * 1.6 + i) * 0.006;
-        if (seat.avatar.userData.frame.Data.Spin) {
-          const cols = seat.avatar.userData.frame.Data.Colors;
-          seat.avatar.userData.ring.material.color.set(cols[Math.floor(this.time * 3) % cols.length]);
+      const person = seat.person;
+      if (person) {
+        if (seat.peekAt && this.time >= seat.peekAt) {
+          seat.peekAt = 0;
+          if (!person.actions.length) person.play('peek');
+        }
+        person.update(dt);
+        if (person.frame.Data.Spin) {
+          const cols = person.frame.Data.Colors;
+          person.ring.material.color.set(cols[Math.floor(this.time * 3) % cols.length]);
+          person.ring.rotation.z += dt * 2;
         }
       }
       for (const b of [seat.bubble]) if (b?.visible && this.time > b.userData.until) b.visible = false;
@@ -680,5 +831,6 @@ export class TableView {
       }
     });
     if (this.youBubble.visible && this.time > this.youBubble.userData.until) this.youBubble.visible = false;
+    this.updateGaze(this.lastSnap);
   }
 }

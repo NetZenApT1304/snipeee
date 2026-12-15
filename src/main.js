@@ -3,6 +3,7 @@
 
 import * as THREE from 'three';
 import { createWorld, FELT_Y, PLAYER_Z } from './vr/world.js';
+import { buildRoom } from './vr/room.js';
 import { TableView } from './vr/tableView.js';
 import { Input } from './vr/input.js';
 import { Sfx } from './vr/audio.js';
@@ -12,6 +13,7 @@ import { createMenu } from './ui/menu.js';
 import { createActionBar, createHud, createOverlay, overlayVisible } from './ui/tablePanels.js';
 
 const { renderer, scene, camera, rig } = createWorld(document.getElementById('app'));
+const room = buildRoom(scene, { renderer });
 const profile = new Profile();
 const view = new TableView(scene, { fourColor: () => profile.setting('FourColor') });
 const sfx = new Sfx();
@@ -81,6 +83,8 @@ window.addEventListener('keydown', (e) => {
 
 renderer.xr.addEventListener('sessionstart', () => {
   sfx.unlock();
+  // Standalone headsets: render the edges of the view at lower resolution.
+  renderer.xr.setFoveation?.(1);
   document.body.classList.add('in-vr');
 });
 renderer.xr.addEventListener('sessionend', () => document.body.classList.remove('in-vr'));
@@ -93,8 +97,9 @@ renderer.setAnimationLoop(() => {
   app.tick();
   for (const p of panels) p.update(t);
   view.update(dt);
+  room.update(dt, t);
   renderer.render(scene, camera);
 });
 
 // Handy for debugging from the console.
-window.vrPoker = { app, profile, view, scene, sfx, FELT_Y };
+window.vrPoker = { app, profile, view, scene, sfx, renderer, input, FELT_Y };
